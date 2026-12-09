@@ -18,7 +18,7 @@ async function openWebForm(name){
  await formLoad(name);
 }
 async function formLoad(name){
- const gen=++formGeneration;formBusy=true;formStatus('正在確認登入權限並讀取現有資料…');
+ const gen=++formGeneration;formBusy=true;formBody.replaceChildren();formStatus('正在確認登入權限並讀取現有資料…');
  try{const data=await formRpc('getFormData',name);if(gen!==formGeneration)return;formData=data;document.getElementById('form-title').textContent=data.title;formList();formStatus(data.readOnly?'此頁提供網站內查閱。':'資料已讀取；確認上傳前的修改只保留在此頁。');}
  catch(e){formStatus(e.message||'讀取失敗，請重新登入後再試。');formBody.replaceChildren(formButton('重新讀取',()=>formLoad(name)));}
  finally{formBusy=false;}

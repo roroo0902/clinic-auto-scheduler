@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { StaticMutationObserver } from '../test-support/static-mutation-observer.mjs';
 
 const html=fs.readFileSync(new URL('../gas/AutoSchedule.html',import.meta.url),'utf8');
 const roster=fs.readFileSync(new URL('../gas/Schedule.html',import.meta.url),'utf8').match(/<script>([\s\S]+)<\/script>/)[1];
@@ -10,7 +11,7 @@ function fixture({rosterMonth='2026-11',now='2026-11-20T00:00:00Z',withRoster=fa
  const all=new Map(),calls=[];
  function element(){
   const events={};
-  return {children:[],dataset:{},disabled:false,checked:false,open:false,textContent:'',
+  return {remove(){},children:[],dataset:{},disabled:false,checked:false,open:false,textContent:'',
    setAttribute(){},scrollTo({top}){this.scrollTop=top;},
    append(...n){this.children.push(...n);},prepend(...n){this.children.unshift(...n);},
    replaceChildren(...n){this.children=n;},removeAttribute(k){delete this[k];},
@@ -23,7 +24,7 @@ function fixture({rosterMonth='2026-11',now='2026-11-20T00:00:00Z',withRoster=fa
  e('schedule-month').value='2026-11';e('schedule-dialog').querySelector=()=>e('schedule-close');
  e('auto-month').value='';e('auto-mode').value='production';e('auto-publish').disabled=true;
  function rpc(ok,err){const run={withSuccessHandler:f=>rpc(f,err),withFailureHandler:f=>rpc(ok,f)};for(const method of ['getCurrentMember','getSchedule','getAutoDemandSheetLink','previewAutoSchedule','publishAutoSchedule','getAutoDemandReview'])run[method]=args=>calls.push({method,args,ok,err});return run;}
- const ctx={document:{getElementById:e,createElement:element,querySelectorAll:()=>[]},google:{script:{run:rpc()}},scheduleData:rosterMonth===null?null:{month:rosterMonth},Date:class extends Date{constructor(...args){super(...(args.length?args:[now]));}}};
+ const ctx={MutationObserver:StaticMutationObserver,document:{getElementById:e,createElement:element,querySelectorAll:()=>[]},google:{script:{run:rpc()}},scheduleData:rosterMonth===null?null:{month:rosterMonth},Date:class extends Date{constructor(...args){super(...(args.length?args:[now]));}}};
  if(withRoster)vm.runInNewContext(roster,ctx);
  vm.runInNewContext(js,ctx);
  return {e,calls,ctx,dialog:e('auto-schedule'),last:()=>calls.at(-1),click(id){if(!e(id).disabled)e(id).onclick();},texts(id){const read=n=>[n.textContent,...n.children.flatMap(read)];return read(e(id)).filter(Boolean).join(' ');}};
