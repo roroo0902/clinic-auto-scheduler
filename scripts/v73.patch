@@ -1,0 +1,624 @@
+--- a/server.gs
++++ b/server.gs
+@@ -80 +80,2 @@
+-  return {title:menus[section].title, links:menus[section].tabs.map(name => ({name, label:FORM_NAMES_[name]||name, url:'https://docs.google.com/spreadsheets/d/'+ACCESS_SHEET_ID+'/edit#range='+encodeURIComponent("'"+(CHINESE_SHEET_TITLES_[name]||name).replace(/'/g,"''")+"'!A1")}))};
++  if(member.role!=='管理者')menus[section].tabs=menus[section].tabs.filter(name=>!['排班控制','統計與檢查規則','DailyShiftDemands','ForcedShifts','EmployeeAvailability','RecurringAvailability'].includes(name));
++  return {canManage:member.role==='管理者',title:menus[section].title, links:menus[section].tabs.map(name => ({name, label:FORM_NAMES_[name]||name, url:'https://docs.google.com/spreadsheets/d/'+ACCESS_SHEET_ID+'/edit#range='+encodeURIComponent("'"+(CHINESE_SHEET_TITLES_[name]||name).replace(/'/g,"''")+"'!A1")}))};
+@@ -105 +106 @@
+-function validateRecord(headers,values,sheet){const o=Object.fromEntries(headers.map((k,i)=>[k,values[i]??'']));for(const [a,b] of [['requiredHeadcount','MaxStaff'],['minWeeklyShifts','maxWeeklyShifts'],['minWeeklyHours','maxWeeklyHours'],['validFrom','validTo'],['startDate','endDate']])if(o[a]!==undefined&&o[a]!==''&&o[b]!==undefined&&o[b]!==''&&o[a]>o[b])throw Error(`${labels[a]}不可大於${labels[b]}`);if(sheet==='Employees'&&!o.displayName?.trim())throw Error('請填寫姓名');for(const k of ['employeeId','date','shiftId'])if(headers.includes(k)&&o[k]==='')throw Error(`請填寫${labels[k]}`);if(!values[0])throw Error('請填寫第一欄識別資料');if(o.isClosed===true&&[o.requiredHeadcount,o.MaxStaff,o.idealHeadcount].some(v=>typeof v==='number'&&v>0))throw Error('休診班次人數不能大於零');if(o.idealHeadcount!==undefined&&o.idealHeadcount!==''){if(o.requiredHeadcount!==''&&o.idealHeadcount<o.requiredHeadcount)throw Error('理想人數不可低於最低人數');if(o.MaxStaff!==''&&o.idealHeadcount>o.MaxStaff)throw Error('理想人數不可高於最高人數');}return o;}
++function validateRecord(headers,values,sheet){const o=Object.fromEntries(headers.map((k,i)=>[k,values[i]??'']));for(const [a,b] of [['requiredHeadcount','MaxStaff'],['minWeeklyShifts','maxWeeklyShifts'],['minWeeklyHours','maxWeeklyHours'],['validFrom','validTo'],['startDate','endDate']])if(o[a]!==undefined&&o[a]!==''&&o[b]!==undefined&&o[b]!==''&&o[a]>o[b])throw Error(`${labels[a]}不可大於${labels[b]}`);if(sheet==='Employees'&&!o.displayName?.trim())throw Error('請填寫姓名');const weekly=sheet==='班別優先人員'&&Number.isInteger(o.weekday)&&o.weekday>=1&&o.weekday<=7;for(const k of ['employeeId','date','shiftId'])if(headers.includes(k)&&o[k]===''&&!(weekly&&k==='date'))throw Error(`請填寫${labels[k]}`);if(!values[0]&&!weekly)throw Error('請填寫第一欄識別資料');if(o.isClosed===true&&[o.requiredHeadcount,o.MaxStaff,o.idealHeadcount].some(v=>typeof v==='number'&&v>0))throw Error('休診班次人數不能大於零');if(o.idealHeadcount!==undefined&&o.idealHeadcount!==''){if(o.requiredHeadcount!==''&&o.idealHeadcount<o.requiredHeadcount)throw Error('理想人數不可低於最低人數');if(o.MaxStaff!==''&&o.idealHeadcount>o.MaxStaff)throw Error('理想人數不可高於最高人數');}return o;}
+@@ -163 +164,9 @@
+-function getFormData(name){formPermission_(name,false);return snapshotForm_(name);}
++function getFormData(name){
++ formPermission_(name,false);
++ const data=snapshotForm_(name);
++ if(data.headers.includes('employeeId')&&name!=='Employees'&&!data.readOnly){
++  const rows=readSheets_(()=>Sheets.Spreadsheets.Values.get(ACCESS_SHEET_ID,"'員工基本資料'!A1:C1000",{valueRenderOption:'UNFORMATTED_VALUE'})).values||[];
++  if(rows[0]?.[0]==='員工代碼'&&rows[0][1]==='姓名')data.people=rows.slice(1).filter(r=>r[0]&&r[1]&&r[2]===true).map(r=>[String(r[0]),String(r[1])]);
++ }
++ return data;
++}
+@@ -200,0 +210,7 @@
++function newFormRow_(data){
++ let i=data.rows.length;
++ const boolColumn=({'登入授權名單':3,'班別優先人員':5})[data.name];
++ if(boolColumn===undefined)return i+1;
++ while(i>0&&data.rows[i-1].cells.every((c,j)=>!c.formula&&(c.value===''||(j===boolColumn&&c.value===false))))i--;
++ return i+1;
++}
+@@ -210 +226 @@
+-  const row=input.row<0?data.rows.length+1:input.row;
++  const row=input.row<0?newFormRow_(data):input.row;
+@@ -872 +888 @@
+-  if(validation.ok){const error=validation.stats.reduce((n,e)=>n+(e.hourDifference===null?0:Math.abs(e.hourDifference)),0);if(!best||error<best.error)best={plan,validation,error};if(attempt>=2)break;}
++  if(validation.ok){const error=validation.stats.reduce((n,e)=>n+(e.hourDifference===null?0:Math.abs(e.hourDifference)),0);if(options.pool)options.pool.push({plan:JSON.parse(JSON.stringify(plan)),error});if(!best||error<best.error)best={plan,validation,error};if(attempt>=2)break;}
+@@ -994 +1010,2 @@
+- let result=input.checkOnly?{status:p.issues.length?'NEEDS_INPUT':'CHECKED',issues:p.issues,warnings:p.warnings}:autoSearch_(p,{seed:Math.floor(Math.random()*1000000),budgetMs:15000});
++ const pool=[]; let result=input.checkOnly?{status:p.issues.length?'NEEDS_INPUT':'CHECKED',issues:p.issues,warnings:p.warnings}:autoSearch_(p,{seed:Math.floor(Math.random()*1000000),budgetMs:15000,pool});
++ const original=result;
+@@ -999 +1016,3 @@
+-  const token=Utilities.getUuid(),draft={month,mode,capReplay:replay,capChanges:result.capChanges||[],plan:result.plan,fingerprint:snap.fingerprint,engine:AUTO_ENGINE_VERSION_,...(mode==='production'?{demandReviewVersion:1,demandDecision,demandReviewedBy:actor.email}:{})};const json=JSON.stringify(draft);
++  const variants=wheelAlternatives_(p,result,original,pool);
++  for(const variant of variants){
++  const token=Utilities.getUuid(),draft={month,mode,capReplay:replay,capChanges:variant.capChanges,plan:variant.plan,fingerprint:snap.fingerprint,engine:AUTO_ENGINE_VERSION_,...(mode==='production'?{demandReviewVersion:1,demandDecision,demandReviewedBy:actor.email}:{})};const json=JSON.stringify(draft);
+@@ -1001 +1020,3 @@
+-  CacheService.getUserCache().put('auto:'+token,json,1200);result.token=token;result.expiresInMinutes=20;
++  CacheService.getUserCache().put('auto:'+token,json,1200);variant.token=token;
++  }
++  Object.assign(result,variants[0],{alternatives:variants.slice(1),expiresInMinutes:20});
+@@ -2050,0 +2072,85 @@
++
++// Wheel comparison. Revalidate every candidate and cache only the server's own plan.
++function wheelReport_(p,plan,validation){
++ const stats=validation.stats, known=stats.filter(x=>x.hourDifference!==null);
++ const assigned=(d,s)=>stats.filter(x=>plan[x.id][d].includes(s));
++ const slots={};for(const d of p.dates)for(const s of 'ABC')slots[d+s]=assigned(d,s).length;
++ const rows=stats.map(x=>{
++  const days=plan[x.id], e=p.employees.find(v=>v.employeeId===x.id);
++  let nights=0,saturdays=0;
++  for(const d of p.dates){if(days[d].includes('C'))nights++;if(days[d]&&new Date(d+'T00:00:00Z').getUTCDay()===6)saturdays++;}
++  const row={...x,nights,saturdays,reason:''};
++  if(x.hourDifference===null){row.reason='未設目標，排除工時差額統計';return row;}
++  if(x.hourDifference===0){row.reason='達標';return row;}
++  const adding=x.hourDifference<0,blocks={},hit=k=>{blocks[k]=(blocks[k]||0)+1;};
++  for(const d of p.dates){
++   const old=days[d];let tried=false;
++   for(const c of autoOptions_(p,e,d)){
++    if(old===c||![...(adding?old:c)].every(s=>(adding?c:old).includes(s)))continue;
++    tried=true;const diff=[...(adding?c:old)].filter(s=>!(adding?old:c).includes(s));
++    if(diff.reduce((a,s)=>a+p.shifts[s].minutes,0)>Math.abs(x.hourDifference)*60+0.001){hit('班別時數超過差額');continue;}
++    if(diff.some(s=>adding?slots[d+s]>=p.demands[d+s].MaxStaff:slots[d+s]<=p.demands[d+s].requiredHeadcount)){hit(adding?'班別已滿':'最低人力');continue;}
++    const test={...days,[d]:c},issue=autoEmployeeIssues_(p,e,test,true).errors[0];
++    if(issue){hit(issue.replace(/^\d{4}-\d\d-\d\d /,''));continue;}
++    const problem=autoValidatePlan_(p,{...plan,[x.id]:test}).errors[0];
++    if(!problem){row.reason=d+' 可試調 '+(old||'休')+' → '+(c||'休');return row;}
++    hit(problem.replace(/^\d{4}-\d\d-\d\d /,''));
++   }
++   if(!tried)hit('無可選組合');
++  }
++  row.reason=Object.entries(blocks).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,n])=>k+' ×'+n).join('、');return row;
++ });
++ const gap=known.reduce((n,x)=>n+Math.max(0,-x.hourDifference),0),over=known.reduce((n,x)=>n+Math.max(0,x.hourDifference),0);
++ return {rows,gap,over,known:known.length,max:known.length?Math.max(...known.map(x=>Math.abs(x.hourDifference))):null,nightRange:Math.max(...rows.map(x=>x.nights))-Math.min(...rows.map(x=>x.nights))};
++}
++function wheelAlternatives_(p,main,original,pool){
++ const list=[],seen=new Set();
++ function add(source){
++  if(!source.plan||list.length>=3)return;
++  const plan=source.plan,changes=source.capChanges||[],key=JSON.stringify(plan);
++  if(seen.has(key))return;
++  const model=capWith_(p,changes),validation=autoValidatePlan_(model,plan);
++  if(!validation.ok||changes.length&&validation.stats.some(x=>x.hourDifference!==0))return;
++  seen.add(key);
++  const report=wheelReport_(model,plan,validation);
++  report.notes=source.notes||[];
++  report.adjustments=changes.map(r=>{
++   const onDuty=report.rows.filter(x=>plan[x.id][r.date].includes(r.shift));
++   const extra=onDuty.filter(x=>original.plan&&!original.plan[x.id][r.date].includes(r.shift));
++   return r.date+' '+({A:'早',B:'午',C:'晚'})[r.shift]+'班｜上限 '+r.before+' → '+r.after+' 人，最低 '+model.demands[r.date+r.shift].requiredHeadcount+' 人。此方案排入 '+onDuty.length+' 人以補足全員目標，原上限少 '+(r.after-r.before)+' 名額。'+(extra.length?'相較原案新增 '+extra.map(x=>x.name).join('、'):'當班 '+onDuty.map(x=>x.name).join('、'));
++  });
++  list.push({plan,validation,report,capChanges:changes,capMinimal:!!source.capMinimal,capBound:source.capBound??null,warnings:source.warnings||p.warnings});
++ }
++ add(main);if(!list.length)throw Error('方案未通過再次核對，請重新檢查條件。');add(original);
++ if(original.plan&&original.validation.ok&&original.validation.stats.some(x=>x.hourDifference>0))add(wheelTrim_(p,original));
++ for(const item of pool.sort((a,b)=>a.error-b.error))add(item);
++ return list;
++}
++
++function wheelTrim_(p,source){
++ const plan=JSON.parse(JSON.stringify(source.plan)),end=Date.now()+6500,notes=[];
++ const people=source.validation.stats.slice().sort((a,b)=>b.hourDifference-a.hourDifference);
++ for(const x of people){
++  if(!(x.hourDifference>0))continue;
++  const e=p.employees.find(v=>v.employeeId===x.id);let left=x.hourDifference;
++  for(const d of p.dates){
++   if(Date.now()>end)return {plan,notes};
++   const old=plan[x.id][d];if(!old||left<=0)continue;
++   for(const c of autoOptions_(p,e,d)){
++    if(c===old||![...c].every(s=>old.includes(s)))continue;
++    const cut=[...old].filter(s=>!c.includes(s));
++    const hours=cut.reduce((n,s)=>n+p.shifts[s].minutes/60,0);
++    if(hours<=0||hours>left||cut.some(s=>{
++      const r=p.demands[d+s],count=people.filter(y=>plan[y.id][d].includes(s)).length;
++      return count<=Math.max(r.requiredHeadcount,Number(r.idealHeadcount)||0);
++    }))continue;
++    plan[x.id][d]=c;
++    if(!autoValidatePlan_(p,plan).ok){plan[x.id][d]=old;continue;}
++    notes.push(d+' '+x.name+'　'+old+' → '+(c||'休')+'，超排由 '+Number(left.toFixed(2))+' 降到 '+Number((left-hours).toFixed(2))+' 小時，保留最低及已設定的理想人力。');
++    left-=hours;break;
++   }
++  }
++ }
++ return {plan,notes};
++}
++
+--- a/portal.html
++++ b/portal.html
+@@ -67 +67 @@
+-<main><section class="hero"><div class="eyebrow">RYAN CHRONICLES · OATH OF DUTY</div><h1>瑞恩幻想錄<br>輪值之誓</h1><p class="intro">以岐黃為誓，以仁心為刃——<br>今夜，由誰守護瑞恩？</p><div class="chapter"><span>第一章</span>2026 年 11 月 · 早・午・晚三班</div>
++<main><section class="hero"><div class="eyebrow">RYAN CHRONICLES · OATH OF DUTY</div><h1>瑞恩幻想錄<br>輪值之誓</h1><p class="intro">以岐黃為誓，以仁心為刃——<br>今夜，由誰守護瑞恩？</p><div class="chapter">初次使用，從「員工資料」開始</div>
+@@ -72,4 +72,4 @@
+-<button data-panel="new"><span class="icon">＋</span><span><strong>召喚醫者</strong><small>建立員工基本資料</small></span><span class="arrow">↗</span></button>
+-<button data-panel="roles"><span class="icon">♙</span><span><strong>英靈編成</strong><small>工時、休假與班別條件</small></span><span class="arrow">↗</span></button>
+-<button data-panel="battle" class="primary"><span class="icon">⚔</span><span><strong>啟動命運之輪</strong><small>排班控制與當月班表</small></span><span class="arrow">→</span></button>
+-<button data-panel="other"><span class="icon">◇</span><span><strong>禁忌藏書閣</strong><small>參數索引、規則與使用說明</small></span><span class="arrow">＋</span></button>
++<button data-panel="new"><span class="icon">＋</span><span><strong>員工資料</strong><small>新增員工、資格與允許班別</small></span><span class="arrow" aria-hidden="true">›</span></button>
++<button data-panel="roles"><span class="icon">♙</span><span><strong>排班條件</strong><small>工時、休假、指定與鎖定班次</small></span><span class="arrow" aria-hidden="true">›</span></button>
++<button data-panel="battle" class="primary"><span class="icon">⚔</span><span><strong>排班與班表</strong><small>人力需求、自動排班與統計</small></span><span class="arrow" aria-hidden="true">›</span></button>
++<button data-panel="other"><span class="icon">◇</span><span><strong>說明與設定</strong><small>操作指南、班別時間與休診日</small></span><span class="arrow" aria-hidden="true">›</span></button>
+@@ -79,5 +79,110 @@
+-<dialog id="panel" aria-labelledby="panel-title"><button class="close" aria-label="關閉">×</button><div class="eyebrow">ADVENTURE JOURNAL</div><h2 id="panel-title"></h2><div id="panel-content"></div></dialog>
+-
+-<noscript><p>請啟用 JavaScript 使用主選單，或至 <a href="https://github.com/roroo0902/clinic-auto-scheduler">GitHub 查看範本</a>。</p></noscript><script>
+-const panel=document.getElementById('panel'), area=document.getElementById('panel-content');
+-function denied(error){area.replaceChildren();const p=document.createElement('p');p.textContent=error.message||'無法確認權限，請重新登入。';area.append(p);}
++<dialog id="panel" aria-labelledby="panel-title"><button class="close" aria-label="關閉">×</button><h2 id="panel-title"></h2><div id="panel-content"></div></dialog>
++
++<noscript><p>請啟用 JavaScript 使用主選單，或至 <a href="https://github.com/roroo0902/clinic-auto-scheduler">GitHub 查看範本</a>。</p></noscript><style>
++.hero .menu strong{font:600 19px/1.45 var(--font-body,system-ui);letter-spacing:.045em}
++.hero .menu small{font-size:13px;letter-spacing:0;margin-top:1px;color:#e1e6f0}
++.hero .menu button{min-height:68px;padding-block:10px}
++.hero .menu .arrow{font:22px/1 system-ui;color:#f1d197}
++.hero .menu button:focus-visible,#panel button:focus-visible{outline:3px solid #ffd98a;outline-offset:2px}
++#panel{width:min(610px,94vw);max-height:90dvh;background:linear-gradient(145deg,#253246,#161f30);border:1px solid #baa070;padding:26px;color:#f8f4eb}
++#panel h2{font:600 24px/1.45 var(--font-body,system-ui);letter-spacing:.05em;margin:0 42px 5px 0}
++#panel .guide{font-size:14px;line-height:1.55;color:#ced9ea;margin:0 0 17px}
++#panel h3{font:500 14px/1.5 system-ui;letter-spacing:.06em;color:#efd299;margin:14px 0 6px}
++#panel .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
++#panel .choices.single{grid-template-columns:1fr}
++#panel .choices button{display:flex;align-items:center;gap:10px;justify-content:space-between;min-height:50px;padding:11px 14px;border:1px solid #637089;border-radius:9px;background:#2b394f;color:#fff;font:500 16px/1.45 var(--font-body,system-ui);text-align:left;cursor:pointer;min-width:0}
++#panel .choices button::after{content:'›';font:22px/1 system-ui;color:#e2c38b}
++#panel .choices button:hover{background:#394b65;border-color:#edce91}
++#panel .choices button.recommended{background:#ead1a4;color:#192433;border-color:#ead1a4;font-weight:600}
++#panel .choices button.recommended::after{color:inherit}
++#panel .choices button.recommended:hover{background:#ffdfaa}
++#panel .choices button[hidden],body #auto-launch,body #stats-launch{display:none!important}
++#panel .close{position:absolute!important;top:6px!important;right:9px!important;margin:0!important}
++#panel h2{min-height:35px}
++#web-form #form-title{font:600 23px/1.5 system-ui;margin:0 48px 10px 0}
++#web-form #form-status{margin:10px 0;line-height:1.6;padding:7px 10px}
++#web-form #form-body>.bar:has(>select[aria-label="選擇現有資料"]){display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin:14px 0}
++#web-form #form-body>.bar:has(>select[aria-label="選擇現有資料"])>*{margin:0;width:100%;min-height:44px}
++#web-form .rpg-character-form .rpg-appearance{margin:10px 0}
++#web-form .rpg-character-form .rpg-basic{margin:10px 0}
++#web-form .rpg-character-form .rpg-character-hero{margin:12px 0}
++#web-form #form-body>.bar select{min-width:0;max-width:100%;font-size:16px}
++@media(max-width:600px){
++ header .brand{flex-shrink:0;white-space:nowrap}header .brand small{display:none}
++ header #signed-in{min-width:0;overflow-wrap:anywhere;text-align:right}
++ .hero>.intro,.hero>.eyebrow{display:none}
++ .hero>h1{font-size:25px;margin:0 0 10px}.hero>h1 br{display:none}
++ .hero .chapter{margin:0 0 14px}
++ #web-form #form-body>.bar:has(>select[aria-label="選擇現有資料"]){grid-template-columns:repeat(2,minmax(0,1fr))}
++ #web-form #form-body>.bar>select[aria-label="選擇現有資料"]{grid-column:1/-1}
++ #panel{padding:18px 15px}#panel h2{font-size:21px}
++ #panel .choices button{font-size:15px;gap:4px;padding:9px 10px;min-height:48px}
++ #panel .guide{font-size:13px;margin-bottom:12px}
++ .hero .menu button{padding:9px 12px;min-height:64px;gap:10px}
++ .hero .menu strong{font-size:18px}.hero .menu small{font-size:12px}
++}
++@media(max-width:359px){#panel .choices{grid-template-columns:1fr}}
++</style>
++<script>
++const panel=document.getElementById('panel'),area=document.getElementById('panel-content');
++const quickGroups={
++ new:[['',['Employees','EmployeeQualifications','AllowedShifts']]],
++ roles:[['工時與休假',['Employees','EmployeeAvailability','LeaveRequests','個人假日設定']],['班別安排',['AllowedShifts','ForcedShifts','AssignmentLocks','EmployeePreferences']],['優先順序',['組合優先設定','班別優先人員']]],
++ battle:[['排班前',['排班控制','DailyShiftDemands']],['排班與檢查',['@auto','Schedule_W1初版','@stats','統計與檢查規則']]],
++ other:[['查閱',['使用說明','參數設定索引']],['診所設定',['ShiftDefinitions','CalendarDates']],['系統管理',['登入授權名單','SystemConfig']]]
++};
++const quickLabels={
++ new:{Employees:'新增員工',EmployeeQualifications:'設定資格與技能',AllowedShifts:'設定允許班別'},
++ roles:{Employees:'員工工時',EmployeeAvailability:'可上班時段',ForcedShifts:'指定班別',AssignmentLocks:'鎖定／解鎖班次',組合優先設定:'班別組合順位'},
++ battle:{排班控制:'排班設定',DailyShiftDemands:'人力需求','@auto':'自動排班','@stats':'統計與檢查',統計與檢查規則:'檢查規則'},
++ other:{參數設定索引:'參數索引'}
++};
++const quickGuides={
++ new:'先建立員工資料，再設定資格和可排班別。',
++ roles:'選擇要調整的項目。鎖定班次時，請直接點班表上的日期。',
++ battle:'先確認人力需求，再預覽自動排班結果。',
++ other:'初次使用請先看「使用說明」。'
++};
++let menuRequest=0;
++function renderQuickMenu(key,result){
++ const links=new Map(result.links.map(l=>[l.name,l]));
++ const admin=result.canManage===true;
++ const guide=document.createElement('p');guide.className='guide';
++ guide.textContent=admin?quickGuides[key]:'你可以查閱資料，修改設定請聯絡管理者。';
++ area.replaceChildren(guide);
++ function group(title,names){
++  const list=document.createElement('div');list.className='choices'+(key==='new'?' single':'');
++  for(const name of names){
++   const launch=name.startsWith('@')?name.slice(1):null;
++   if(launch?!admin:!links.has(name))continue;
++   const b=document.createElement('button');b.type='button';
++   b.textContent=quickLabels[key][name]||links.get(name).label;
++   if(launch){
++    b.dataset.launch=launch;
++    b.onclick=()=>{
++     const dialog=document.getElementById(launch==='auto'?'auto-schedule':'stats-dialog');
++     panel.close();
++     const restore=()=>{if(b.isConnected&&!panel.open&&!document.querySelector('dialog[open]')){panel.showModal();b.focus()}};
++     document.getElementById(launch+'-launch').click();
++     if(dialog.open)dialog.addEventListener('close',restore,{once:true});else restore();
++    };
++   }else{
++    if(!admin&&name==='Employees'&&key==='new')b.textContent='員工基本資料';
++    b.dataset.route=name;
++    b.onclick=async()=>{
++     b.focus();
++     await openWebForm(name);
++     if(admin&&key==='new'&&name==='Employees'&&formDialog.open&&formData?.name===name&&!formDirty&&!formBody.querySelector('#form-fields form'))formFields(-1);
++    };
++    links.delete(name);
++   }
++   if((key==='new'&&name==='Employees')||(key==='battle'&&name==='Schedule_W1初版')||(key==='other'&&name==='使用說明'))b.className='recommended';
++   list.append(b);
++  }
++  if(!list.childElementCount)return;
++  if(title){const h=document.createElement('h3');h.textContent=title;area.append(h)}
++  area.append(list);
++ }
++ for(const [title,names] of quickGroups[key])group(title,names);
++ if(links.size)group('其他',[...links.keys()]);
++}
+@@ -85,7 +190,7 @@
+- document.getElementById('panel-title').textContent='確認權限中…';area.replaceChildren();panel.showModal();
+- google.script.run.withFailureHandler(denied).withSuccessHandler(result=>{
+- document.getElementById('panel-title').textContent=result.title;area.replaceChildren();
+- const group=document.createElement('div');group.className='sheet-links';
+- result.links.forEach(link=>{const button=document.createElement('button');button.className='action secondary';button.textContent=link.label;button.addEventListener('click',()=>openWebForm(link.name));group.append(button);});if(b.dataset.panel==='battle'){const launch=document.getElementById('auto-launch');if(launch&&!launch.hidden){const run=document.createElement('button');run.className='action secondary';run.textContent='正式自動排班';run.onclick=()=>{panel.close();launch.click();const form=document.getElementById('auto-schedule');if(form.open){form.returnToMenu=()=>b.click();form.querySelector('.page-back-context').textContent='返回啟動命運之輪';}};group.append(run);}}area.append(group);
+- const p=document.createElement('p');p.className='hint';p.textContent='在網站內填寫與預覽，確認後才會寫入 Google Sheets。';area.append(p);
+- }).getMenuSection(b.dataset.panel);
++ const seq=++menuRequest,key=b.dataset.panel,active=()=>panel.open&&seq===menuRequest;
++ document.getElementById('panel-title').textContent=b.querySelector('strong').textContent;
++ area.textContent='正在確認權限…';panel.showModal();panel.scrollTop=0;
++ google.script.run.withFailureHandler(error=>{
++  if(!active())return;
++  area.textContent=error.message||'無法讀取選單，請重新登入。';
++ }).withSuccessHandler(result=>{if(active())renderQuickMenu(key,result)}).getMenuSection(key);
+@@ -93,0 +199,2 @@
++</script>
++<script>
+@@ -98 +205 @@
+-<dialog id="web-form" aria-labelledby="form-title"><button class="close" type="button" aria-label="關閉表單">×</button><div class="eyebrow">GUILD REGISTER</div><h2 id="form-title"></h2><p>填寫資料 → 預覽變更 → 確認寫入試算表</p><p id="form-status" role="status"></p><div id="form-body"></div></dialog>
++<dialog id="web-form" aria-labelledby="form-title"><button class="close" type="button" aria-label="關閉表單">×</button><h2 id="form-title"></h2><p id="form-status" role="status"></p><div id="form-body"></div></dialog>
+@@ -108 +215 @@
+-function validateRecord(headers,values,sheet){const o=Object.fromEntries(headers.map((k,i)=>[k,values[i]??'']));for(const [a,b] of [['requiredHeadcount','MaxStaff'],['minWeeklyShifts','maxWeeklyShifts'],['minWeeklyHours','maxWeeklyHours'],['validFrom','validTo'],['startDate','endDate']])if(o[a]!==undefined&&o[a]!==''&&o[b]!==undefined&&o[b]!==''&&o[a]>o[b])throw Error(`${labels[a]}不可大於${labels[b]}`);if(sheet==='Employees'&&!o.displayName?.trim())throw Error('請填寫姓名');for(const k of ['employeeId','date','shiftId'])if(headers.includes(k)&&o[k]==='')throw Error(`請填寫${labels[k]}`);if(!values[0])throw Error('請填寫第一欄識別資料');if(o.isClosed===true&&[o.requiredHeadcount,o.MaxStaff,o.idealHeadcount].some(v=>typeof v==='number'&&v>0))throw Error('休診班次人數不能大於零');if(o.idealHeadcount!==undefined&&o.idealHeadcount!==''){if(o.requiredHeadcount!==''&&o.idealHeadcount<o.requiredHeadcount)throw Error('理想人數不可低於最低人數');if(o.MaxStaff!==''&&o.idealHeadcount>o.MaxStaff)throw Error('理想人數不可高於最高人數');}return o;}
++function validateRecord(headers,values,sheet){const o=Object.fromEntries(headers.map((k,i)=>[k,values[i]??'']));for(const [a,b] of [['requiredHeadcount','MaxStaff'],['minWeeklyShifts','maxWeeklyShifts'],['minWeeklyHours','maxWeeklyHours'],['validFrom','validTo'],['startDate','endDate']])if(o[a]!==undefined&&o[a]!==''&&o[b]!==undefined&&o[b]!==''&&o[a]>o[b])throw Error(`${labels[a]}不可大於${labels[b]}`);if(sheet==='Employees'&&!o.displayName?.trim())throw Error('請填寫姓名');const weekly=sheet==='班別優先人員'&&Number.isInteger(o.weekday)&&o.weekday>=1&&o.weekday<=7;for(const k of ['employeeId','date','shiftId'])if(headers.includes(k)&&o[k]===''&&!(weekly&&k==='date'))throw Error(`請填寫${labels[k]}`);if(!values[0]&&!weekly)throw Error('請填寫第一欄識別資料');if(o.isClosed===true&&[o.requiredHeadcount,o.MaxStaff,o.idealHeadcount].some(v=>typeof v==='number'&&v>0))throw Error('休診班次人數不能大於零');if(o.idealHeadcount!==undefined&&o.idealHeadcount!==''){if(o.requiredHeadcount!==''&&o.idealHeadcount<o.requiredHeadcount)throw Error('理想人數不可低於最低人數');if(o.MaxStaff!==''&&o.idealHeadcount>o.MaxStaff)throw Error('理想人數不可高於最高人數');}return o;}
+@@ -154 +261 @@
+- try{const data=await formRpc('getFormData',name);if(gen!==formGeneration)return false;formData=data;document.getElementById('form-title').textContent=data.title;formList();formStatus(data.readOnly?'此頁提供網站內查閱。':'資料已讀取；確認上傳前的修改只保留在此頁。');return true;}
++ try{const data=await formRpc('getFormData',name);if(gen!==formGeneration)return false;formData=data;document.getElementById('form-title').textContent=data.title;formList();formStatus(data.readOnly?'此頁提供網站內查閱。':'修改後先預覽，確認才會儲存。');return true;}
+@@ -158,0 +266,36 @@
++Object.assign(labels,{key:'參數代碼',value:'設定值',type:'資料類型',scope:'適用範圍'});
++const friendlyShifts={A:'A 早班',B:'B 午班',C:'C 晚班',AB:'AB 早＋午',AC:'AC 早＋晚',BC:'BC 午＋晚',ABC:'ABC 早＋午＋晚',ALL:'全天'};
++function fieldOptions(data,key){
++ if(key==='employeeId'&&data.name!=='Employees'&&data.people?.length)return data.people.map(p=>p[0]);
++ if(data.name==='LeaveRequests'&&key==='requestedShifts')return ['ALL','A','B','C','AB','AC','BC','ABC'];
++ if(data.name==='LeaveRequests'&&key==='status')return ['PENDING','APPROVED','REJECTED','CANCELLED'];
++ if(data.name==='登入授權名單'&&key==='角色')return ['一般使用者','管理者'];
++ return choices[key];
++}
++function fieldText(data,key,v){
++ if(v===''||v==null)return '';
++ if(key==='employeeId'){const p=data.people?.find(t=>t[0]===v);return p?p[1]+'（'+v+'）':String(v)}
++ if(['shiftId','combination','requestedShifts'].includes(key))return friendlyShifts[v]||v;
++ if(key==='weekday'||key==='dayOfWeek')return ['','星期一','星期二','星期三','星期四','星期五','星期六','星期日'][v]||v;
++ if(key==='status'&&data.name==='LeaveRequests')return ({PENDING:'待審核',APPROVED:'已核准',REJECTED:'駁回',CANCELLED:'取消'})[v]||v;
++ if(typeof v==='boolean')return v?'是':'否';
++ if(['preferenceType','conditionType','mode'].includes(key))return choiceLabels[v]||v;
++ return String(v)
++}
++function formSummary(data,r){
++ const keys=({LeaveRequests:['employeeId','startDate','endDate','status','requestId'],EmployeePreferences:['employeeId','preferenceType','shiftId','dayOfWeek','preferenceId'],EmployeeQualifications:['employeeId','qualificationName','qualificationId'],班別優先人員:['employeeId','date','weekday','shiftId','priority'],組合優先設定:['employeeId','combination','mode','date'],個人假日設定:['employeeId','date','dayType'],登入授權名單:['顯示名稱','Google 信箱','角色'],CalendarDates:['date','weekday','holidayType','notes'],ShiftDefinitions:['shiftId','startTime','endTime']})[data.name]||data.headers.slice(0,3);
++ return keys.map(k=>fieldText(data,k,r.cells[data.headers.indexOf(k)]?.value)).filter(Boolean).join(' · ')||'第 '+(r.row+1)+' 列'
++}
++function organizeFields(form,grid,data){
++ const keys=['reviewedBy','reviewedAt','version','calendarVersion','verificationSourceRef','verificationAsOf','breakRules','hoursCalculationPolicy'];
++ const extra=formEl('div');extra.className='fields';
++ [...grid.children].forEach((node,i)=>{if(keys.includes(data.headers[i]))extra.append(node)});
++ form.append(grid);
++ if(extra.childElementCount){
++  const details=formEl('details');details.className='rpg-basic';
++  details.append(formEl('summary','更多欄位（'+[...extra.children].map(el=>el.querySelector('span').textContent).join('、')+'）'),extra);
++  details.open=[...extra.querySelectorAll('input,select')].some(e=>e.value!==''&&!['version','calendarVersion'].includes(data.headers[Number(e.id.slice(6))]));
++  details.addEventListener('invalid',()=>details.open=true,true);form.append(details);
++ }
++}
++
+@@ -163 +306 @@
+- const bar=formEl('div');bar.className='bar';const select=formEl('select');select.setAttribute('aria-label','選擇現有資料');select.append(new Option('選擇要修改的資料',''));
++ const bar=formEl('div');bar.className='bar';const select=formEl('select');select.setAttribute('aria-label','選擇現有資料');select.append(new Option(formData.name==='Employees'?'選擇現有員工':'選擇要修改的資料',''));
+@@ -165 +308 @@
+- visible.forEach(r=>{const employee=formData.name==='Employees'||formData.name==='員工基本資料';const nameCell=r.cells[employeeNameIndex];const text=employee?String(nameCell&&(nameCell.display||nameCell.value)||'未填姓名'):r.cells.slice(0,4).map(c=>c.display||c.value).join(' · ');select.append(new Option(text,String(r.row)));});
++ visible.forEach(r=>{const employee=formData.name==='Employees'||formData.name==='員工基本資料';const nameCell=r.cells[employeeNameIndex];const text=employee?String(nameCell&&(nameCell.display||nameCell.value)||'未填姓名'):formSummary(formData,r);select.append(new Option(text,String(r.row)));});
+@@ -173,0 +317,3 @@
++ if(formData.name==='ShiftDefinitions'&&['A','B','C'].every(k=>visible.some(r=>r.cells[0].value===k))){
++  const add=bar.querySelector('button');add.disabled=true;add.textContent='三班已建立';add.title='請選擇既有班別修改';
++ }
+@@ -227 +373 @@
+-function formRpgLayout(form,grid,controls,data){
++function formRpgLayout(form,grid,controls,data,isNew){
+@@ -234 +380 @@
+- copy.append(name,jobLine,badges,formEl('p','外觀由你選擇；每個數值都是這位員工的排班條件。','rpg-description'));hero.append(portrait,copy);form.append(hero);
++ copy.append(name,jobLine,badges,formEl('p','外觀由你選擇；每個數值都是這位員工的排班條件。','rpg-description'));hero.append(portrait,copy);
+@@ -236,2 +382,2 @@
+- const appearance=formEl('details');appearance.className='rpg-appearance';appearance.open=!gender?.value||!job?.value;
+- appearance.append(formEl('summary','✦ 選擇角色外觀 · 女性／男性'));
++ const appearance=formEl('details');appearance.className='rpg-appearance';appearance.open=false;
++ appearance.append(formEl('summary','角色外觀（選填）'));
+@@ -250 +396 @@
+- form.append(appearance);
++ 
+@@ -253,3 +399,9 @@
+- const basicDetails=formEl('details');basicDetails.open=true;basicDetails.className='rpg-basic';basicDetails.append(formEl('summary','基本資料與任職設定'),basic);form.append(basicDetails);
+- form.append(formEl('h3','輪值能力值','rpg-section-title'),formEl('p','用 −／＋ 調整，也可直接輸入。空白是未設定，0 是明確的零值。','rpg-description'),grid);
+- const advancedDetails=formEl('details');advancedDetails.className='rpg-basic';advancedDetails.append(formEl('summary','生效期間與版本'),advanced);form.append(advancedDetails);
++ const basicDetails=formEl('details');basicDetails.open=true;basicDetails.className='rpg-basic';basicDetails.append(formEl('summary','基本資料（姓名必填）'),basic);form.append(basicDetails);
++ const explanation=formEl('p','用 −／＋ 調整，也可直接輸入。空白是未設定，0 是明確的零值。','rpg-description');
++ if(isNew&&window.matchMedia?.('(max-width:800px)').matches){
++  const hours=formEl('details');hours.className='rpg-basic phone-hours';
++  hours.open=[...grid.querySelectorAll('input,select')].some(el=>el.value!==''&&!el.disabled);
++  hours.append(formEl('summary','工時與排班限制'),explanation,grid);
++  hours.addEventListener('invalid',()=>hours.open=true,true);form.append(hours);
++ }else form.append(formEl('h3','工時與排班限制','rpg-section-title'),explanation,grid);
++ const advancedDetails=formEl('details');advancedDetails.className='rpg-basic';advancedDetails.append(formEl('summary','生效期間與版本'),advanced);form.append(advancedDetails,appearance);appearance.prepend(hero);
+@@ -257 +409 @@
+-  name.textContent=control('displayName')?.value||'尚未命名的角色';
++  name.textContent=control('displayName')?.value||'尚未填寫姓名';
+@@ -266,0 +419 @@
++ if(row<0&&!draft&&['requestId','preferenceId'].includes(data.headers[0]))before[0]=(data.name==='LeaveRequests'?'LR':'PF')+'-'+Date.now().toString(36).toUpperCase()+'-'+Math.random().toString(36).slice(2,6).toUpperCase();
+@@ -271,4 +424,4 @@
+-  const value=draft?draft[i]:before[i],isBool=booleans.has(key)||condition&&condition.type==='BOOLEAN'||typeof value==='boolean';
+-  const opts=condition&&condition.type==='ONE_OF_LIST'?condition.values.map(x=>x.userEnteredValue):choices[key];
+-  const rpgNumber=data.name==='Employees'&&isNumber(key)&&!['version','calendarVersion'].includes(key);const label=formEl(key==='maxDailyShifts'||rpgNumber?'div':'label');if(key==='maxDailyShifts')label.className='daily-shift-field';label.append(formEl('span',labels[key]||key));let input;
+-  if(isBool||opts){input=formEl('select');input.append(new Option('未設定',''));for(const v of isBool?['true','false']:opts)input.append(new Option(isBool?(v==='true'?'是／啟用':'否／停用'):(choiceLabels[v]||v),v));}
++  const value=draft?draft[i]:before[i],isBool=booleans.has(key)||key==='啟用'||condition&&condition.type==='BOOLEAN'||typeof value==='boolean';
++  const opts=condition&&condition.type==='ONE_OF_LIST'?condition.values.map(x=>x.userEnteredValue):fieldOptions(data,key);
++  const rpgNumber=data.name==='Employees'&&isNumber(key)&&!['version','calendarVersion'].includes(key);const label=formEl(key==='maxDailyShifts'||rpgNumber?'div':'label');if(key==='maxDailyShifts')label.className='daily-shift-field';label.append(formEl('span',key==='employeeId'&&data.people?.length?'員工':(data.name==='班別優先人員'&&key==='date'?'日期（每週固定請改選星期）':labels[key]||key)));let input;
++  if(isBool||opts){input=formEl('select');input.append(new Option('未設定',''));for(const v of isBool?['true','false']:opts)input.append(new Option(isBool?(v==='true'?'是／啟用':'否／停用'):fieldText(data,key,v),v));}
+@@ -281 +434 @@
+- formDirty=!!draft;if(data.name==='Employees')formRpgLayout(form,grid,controls,data);else form.append(grid);const bar=formEl('div');bar.className='bar';const preview=formEl('button','預覽變更');preview.className='action';preview.type='submit';bar.append(preview);form.append(bar);
++ formDirty=!!draft;if(data.name==='Employees')formRpgLayout(form,grid,controls,data,row<0);else organizeFields(form,grid,data);const bar=formEl('div');bar.className='bar';const preview=formEl('button','預覽變更');preview.className='action';preview.type='submit';bar.append(preview);form.append(bar);
+@@ -290 +443 @@
+- holder.append(formTable(['欄位','原本','修改後'],diffs.map(d=>[labels[d.key]||d.key,String(d.before),String(d.after)])));
++ holder.append(formTable(['欄位','原本','修改後'],diffs.map(d=>[labels[d.key]||d.key,fieldText(formData,d.key,d.before),fieldText(formData,d.key,d.after)])));
+@@ -292 +445 @@
+- const bar=formEl('div');bar.className='bar';const save=formButton('確認並寫入試算表',()=>formSave(row,values));save.disabled=true;check.addEventListener('change',()=>save.disabled=!check.checked);bar.append(formButton('返回修改',()=>formFields(row,values)),save);holder.append(bar);formStatus('尚未寫入試算表。請確認上方差異。');
++ const bar=formEl('div');bar.className='bar';const save=formButton('確認並寫入試算表',()=>formSave(row,values));save.disabled=true;check.addEventListener('change',()=>save.disabled=!check.checked);bar.append(formButton('返回修改',()=>formFields(row,values)),save);holder.append(bar);formStatus('尚未寫入試算表。請確認上方差異。');if(window.matchMedia?.('(max-width:800px)').matches)formDialog.scrollTop=0;
+@@ -297 +450 @@
+-  try{if(result.data&&result.data.name===name){++formGeneration;formData=result.data;document.getElementById('form-title').textContent=formData.title;formList();}
++  try{if(result.data&&result.data.name===name){++formGeneration;result.data.people=formData.people;formData=result.data;document.getElementById('form-title').textContent=formData.title;formList();}
+@@ -433 +586,9 @@
+-<button id="auto-launch" hidden>自動排班</button>
++<style>
++#auto-schedule .wheel-review{line-height:1.6;overflow-wrap:anywhere;margin:16px 0}
++.wheel-review h3,.wheel-review h4{color:#f3d392;margin:18px 0 6px}.wheel-review p{margin:6px 0 12px}
++.wheel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px}
++#auto-schedule .wheel-grid button{height:auto;min-width:0;white-space:normal;text-align:left;padding:14px;border:1px solid #968365;background:#213650;color:#faf4e5;border-radius:10px;line-height:1.65}
++#auto-schedule .wheel-grid button[aria-pressed=true]{background:#ffefd0;color:#172b42;border-color:#f4c369;box-shadow:inset 0 0 0 2px #dbaf59}
++.wheel-grid span,.wheel-grid strong{display:block}.wheel-grid strong{font-size:16px}.wheel-review td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
++#auto-schedule .wheel-review td:last-child{text-align:left;white-space:normal;min-width:15em}
++</style><button id="auto-launch" hidden>自動排班</button>
+@@ -442 +603 @@
+- <div class="auto-actions"><button id="auto-check">檢查缺漏</button><button id="auto-preview">產生排班預覽</button><a id="auto-fill" hidden target="_blank" rel="noopener">填寫所選月份人力需求</a></div>
++ <div class="auto-actions"><button id="auto-check">檢查缺漏</button><button id="auto-preview">產生並比較班表</button><a id="auto-fill" hidden target="_blank" rel="noopener">填寫所選月份人力需求</a></div>
+@@ -506,0 +668,28 @@
++ if(!result.plan){renderChoice(result);return;}
++ const choices=[result,...(result.alternatives||[])],version=seq;
++ function choose(index){
++  if(busy||version!==seq)return;
++  $('auto-confirm').checked=false;$('auto-publish').disabled=true;
++  const active={...result,...choices[index]};renderChoice(active);
++  const box=node('section');box.className='wheel-review';
++  const h=node('h3','命運之輪 · 方案比較');box.append(h,node('p',choices.length+' 份方案通過各自上限下的硬性檢查。切換後須重新覆核。'));
++  const grid=node('div');grid.className='wheel-grid';box.append(grid);
++  const fmt=n=>n===null?'—':String(Math.round(n*100)/100);
++  choices.forEach((v,i)=>{
++   const a=v.report,b=node('button');b.type='button';b.setAttribute('aria-pressed',String(index===i));
++   b.append(node('strong',(index===i?'✓ 已選 ':'')+'方案 '+(i+1)+' · '+(v.capChanges.length?'放寬 '+v.capChanges.length+' 班':a.notes.length?'減少超排':'維持上限')),node('span',a.known?'不足 '+fmt(a.gap)+' h　超出 '+fmt(a.over)+' h':'未設定目標'),node('span','個人最大偏差 '+fmt(a.max)+' h'),node('span','晚班最多與最少差 '+a.nightRange+' 班'));
++   b.onclick=()=>choose(i);grid.append(b);
++  });
++  const a=active.report;
++  if(a.notes.length){const details=node('details');details.append(node('summary','減少超排 · 查看 '+a.notes.length+' 項調整原因'));for(const note of a.notes)details.append(node('p',note));box.append(details);}
++  if(active.capChanges.length){box.append(node('h4','為何調高上限'),node('p',active.capMinimal?'已證明調整日期班別數最少。':'找到可行調整，尚未證明最少。已知至少 '+active.capBound+' 班。'));for(const reason of a.adjustments)box.append(node('p',reason));}
++  box.append(node('h4','工時與分配公平性 · 方案 '+(index+1)),node('p','差額為實排減目標，正值代表超出。共 '+a.known+' 人有目標。晚班與週六出勤供比較，未依可上班日加權。'));
++  const wrap=node('div'),table=node('table'),head=node('tr');wrap.className='auto-scroll';
++  for(const title of ['人員','目標','實排','差額','晚班','週六','單人調班檢查'])head.append(node('th',title));table.append(head);
++  for(const x of a.rows){const tr=node('tr');for(const t of [x.name,fmt(x.targetHours),fmt(x.hours),(x.hourDifference>0?'+':'')+fmt(x.hourDifference),x.nights,x.saturdays,x.reason])tr.append(node('td',String(t)));table.append(tr);}
++  wrap.append(table);box.append(wrap,node('p','次數按無可選組合的日期或受阻的調班選項統計，每項列第一個阻礙。未涵蓋多人換班。'),node('h4','逐日班表 · 方案 '+(index+1)));
++  $('auto-results').prepend(box);
++ }
++ choose(0);
++}
++function renderChoice(result){
+@@ -534,24 +722,0 @@
+-const wheelPanel = document.getElementById('panel');
+-if (wheelPanel) {
+-  const menuLaunch = document.createElement('button');
+-  menuLaunch.type = 'button';
+-  menuLaunch.textContent = '自動排班';
+-  menuLaunch.addEventListener('click', () => {
+-    $('auto-launch').click();
+-    if (dialog.open) {
+-      dialog.addEventListener('close', () => menuLaunch.focus(), {once:true});
+-    }
+-  });
+-  function syncWheelLaunch() {
+-    const inWheel = wheelPanel.open && wheelPanel.querySelector('h2')?.textContent.trim() === '啟動命運之輪';
+-    if (inWheel && !$('auto-launch').hidden) {
+-      if (menuLaunch.parentElement !== wheelPanel) wheelPanel.append(menuLaunch);
+-    } else {
+-      menuLaunch.remove();
+-    }
+-  }
+-  new MutationObserver(syncWheelLaunch).observe(wheelPanel, {attributes:true,attributeFilter:['open'],childList:true,subtree:true,characterData:true});
+-  new MutationObserver(syncWheelLaunch).observe($('auto-launch'), {attributes:true,attributeFilter:['hidden']});
+-  syncWheelLaunch();
+-}
+-
+@@ -776 +941,3 @@
+-  if(!provisional&&r?.status==='STALE_BEFORE_WRITE'&&r.month===savedMonth){writeMessage(label+'未保存：資料已變更。請重新計算後再保存。');return;}
++  if(!provisional&&r?.status==='STALE_BEFORE_WRITE'&&r.month===savedMonth){
++   writeMessage(label+'未儲存。資料已變更，請按「計算正式班表」後再保存。');return;
++  }
+@@ -831 +998 @@
+-function rdPreview(result){
++function rdPreview(result){if(window.matchMedia?.('(max-width:800px)').matches)formDialog.scrollTop=0;
+@@ -1069 +1236 @@
+-  body.append(el('p','手機可左右滑動週表。勾選＝可以排班；未勾選＝不可排班。'));
++  body.append(el('p','勾選＝可以排班；未勾選＝不可排班。'));
+@@ -1120 +1287 @@
+-  const card=el('section');card.className='wf-card';card.append(el('h3','① 設定每週範本'),el('p','點選格子即可選擇班別。手機可左右滑動週表。'));
++  const card=el('section');card.className='wf-card';card.append(el('h3','① 設定每週範本'),el('p','按員工和星期選擇班別。'));
+@@ -1135,0 +1303 @@
++  if(window.matchMedia?.('(max-width:800px)').matches)dialog.scrollTop=0;
+@@ -1277 +1445,147 @@
+-</body></html>
++<style>
++html body dialog .phone-jump{display:none!important}
++@media(max-width:800px){
++ html body dialog[open]{box-sizing:border-box;overflow-wrap:anywhere}
++ html body dialog[open] :is(label,fieldset,summary,select,textarea,button,input,section,article,form,div){box-sizing:border-box;min-inline-size:0;max-inline-size:100%}
++ html body dialog[open] :is(button,summary,label,p,li,h3,h4,pre){white-space:normal;overflow-wrap:anywhere}
++ html body dialog[open] pre{white-space:pre-wrap}
++ html body dialog[open] :is(select,textarea,input:not([type=checkbox],[type=radio],[type=hidden])){font-size:16px;max-width:100%;min-width:0;min-height:44px}
++ html body dialog[open] input:is([type=date],[type=month],[type=time]){width:100%;min-inline-size:0!important}
++ html body dialog[open] .phone-jump{display:grid!important;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;margin:10px 0;font-size:15px;font-weight:600}
++ html body dialog .phone-jump select{width:100%;margin:0!important;min-height:44px}
++ html body dialog[open] label.phone-jump{position:sticky;top:0;z-index:4;background:#eff4f8;color:#233951;padding:5px 8px;border:1px solid #a2b2be;border-radius:10px;box-shadow:0 2px 6px #132b4314}
++ html body dialog[open] .phone-jump select{background:white;color:#193046;border:1px solid #a2b2be;border-radius:6px;padding:6px}
++ html body dialog[open] :is(.wf-controls,.wf-actions,.rd-day,#st-confirm,#auto-confirm-area,#schedule-edit,#schedule-batch-bar,.rd-day~button){scroll-margin-top:74px}
++ html body dialog[open] table.phone-table tr:not(.phone-head,.weekday-row){scroll-margin-top:74px!important}
++ html body dialog[open] :is(.wa-scroll,.wf-scroll,.scroll-table,.sg-scroll,.auto-scroll,.st-scroll,.rd-summary,.scroll):has(.phone-table){min-width:0!important;width:100%;max-width:100%;max-height:none!important;overflow:visible!important;border:0!important}
++ html body dialog[open] table.phone-table,html body dialog[open] .phone-table tbody{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;white-space:normal!important;margin:0;border:0}
++ html body dialog[open] .phone-table :is(.phone-head,thead){position:absolute!important;clip-path:inset(50%);width:1px!important;height:1px!important;overflow:hidden}
++ html body dialog[open] table.phone-table tr:not(.phone-head,.weekday-row){display:grid;grid-template-columns:minmax(0,1fr);margin:10px 0;gap:4px;padding:7px;border:1px solid #8193a875;border-radius:12px;scroll-margin-top:12px;box-sizing:border-box}
++ html body dialog[open] table.phone-table :is(td,th){position:static!important;display:block;box-sizing:border-box;white-space:normal!important;overflow-wrap:anywhere;word-break:normal;min-width:0!important;width:auto!important;max-width:100%!important;border:0!important;padding:6px!important;border-radius:6px;text-align:left!important;font-size:15px;line-height:1.45;height:auto!important;letter-spacing:normal}
++ html body dialog[open] table.phone-table .phone-title{grid-column:1/-1;font-weight:700;background:#8193a820;color:inherit;font-size:16px}
++ html body dialog[open] table.phone-table [data-mobile-label]::before{content:attr(data-mobile-label);display:block;opacity:.87;font-size:13px;font-weight:500;line-height:1.5}
++ html body dialog[open] table.phone-records td[data-mobile-label],html body dialog[open] table.phone-month td.phone-total{display:grid;grid-template-columns:minmax(0,32%) minmax(0,1fr);gap:8px;align-items:center;grid-column:1/-1}
++ html body dialog[open] table.phone-fixed tr:not(.phone-head){grid-template-columns:repeat(auto-fit,minmax(min(100%,116px),1fr))}
++ html body dialog[open] table.phone-fixed td{padding:2px!important}
++ html body dialog[open] table.phone-fixed select{min-width:0!important;width:100%;padding:6px 2px!important;font-size:16px}
++ html body dialog[open] table.phone-month tr:not(.phone-head,.weekday-row),html body dialog[open] table.phone-times tr:not(.phone-head){grid-template-columns:repeat(auto-fit,minmax(min(100%,55px),1fr))}
++ html body dialog[open] table.phone-table :is(td.phone-date,.phone-times td){text-align:center!important}
++ html body dialog[open] table.phone-month td.phone-date,html body dialog[open] table.phone-times td{background-color:#829bb71a;text-align:center!important;padding:5px 2px!important;min-height:48px}
++ html body dialog[open] table.phone-times td label{display:grid;place-items:center;min-height:44px;width:100%}
++ html body dialog[open] table.phone-times input{width:23px;height:23px}
++ html body dialog[open] table.phone-times th small{margin-left:10px}
++ #schedule-dialog .table-scroll-hint{display:none}
++ #schedule-dialog .schedule-batch-check[hidden],#schedule-dialog .schedule-batch-bar [hidden]{display:none!important}
++ #schedule-dialog .schedule-batch-check:not([hidden]){display:flex;width:100%}
++ #schedule-dialog .schedule-batch-bar button,#stats-dialog button{margin:4px 0;white-space:normal}
++ #schedule-dialog .schedule-summary strong{white-space:normal}
++ #web-form .fields,#web-form .rd-grid{grid-template-columns:minmax(0,1fr)!important}
++ html body dialog[open] table.phone-records .phone-title[data-mobile-label]{display:block}
++ html body dialog[open] table.phone-records .phone-title[data-mobile-label]::before{display:inline;margin-right:10px}
++ #web-form .rd-card,#web-form .rd-day,#web-form .rpg-basic{padding:9px}
++ #web-form .rd-card label,#web-form .rd-card select,#web-form .rd-card input{width:100%}
++ #web-form .rd-card label{display:flex;flex-direction:column;justify-content:flex-end;gap:5px;margin:3px 0}
++ #web-form .rd-card h4{font-size:16px}
++ #web-form .rd-card input{margin:0}
++ #web-form .rd-card label span{line-height:1.3}
++ #web-form .rd-day .rd-card{padding:10px}
++ html body dialog[open] table.phone-times tr:not(.phone-head){grid-template-columns:repeat(4,minmax(0,1fr))}
++ html body dialog[open] table.phone-times td:has(input:checked){background:#d8edff;color:#143d62}
++ #wf-dialog .wf-exception span,#wf-dialog .wf-controls label{min-width:0;flex:1 1 145px}
++ #wf-dialog .wf-exception label,#wf-dialog .wf-controls label{display:flex;flex-direction:column}
++ #wf-dialog .wf-controls input,#wf-dialog .wf-exception input,#wf-dialog .wf-exception select{width:100%}
++ #wf-dialog .wf-actions button{flex:1 1 125px}
++ #wa-dialog .wa-controls label{min-width:0;flex:1 1 145px}
++ #wa-dialog .wa-nav{position:static}
++ #wa-dialog .wa-box{padding:10px}
++ #stats-dialog #st-month{margin:0;width:100%}
++ #stats-dialog ul,#auto-schedule ul{padding-inline-start:20px}
++ #auto-schedule .auto-actions button{min-width:0;flex:1 1 128px}
++ #web-form .as-people label,#web-form .as-combos label{min-height:44px}
++ #web-form .rpg-basic summary,#web-form summary{min-height:44px;padding:9px 0}
++}
++@media(max-width:380px){
++ #web-form .as-people,#web-form .control-cards{grid-template-columns:minmax(0,1fr)!important}
++ html body dialog#web-form,html body dialog#auto-schedule,html body dialog#stats-dialog{padding:12px!important}
++}
++@media(min-width:400px) and (max-width:800px){
++ html body dialog[open] table.phone-times tr:not(.phone-head){grid-template-columns:repeat(7,minmax(0,1fr))}
++}
++
++</style>
++<script>
++(()=>{
++// Retain the original controls, names and handlers. Decorate each newly rendered table once.
++const done=new WeakSet();
++function shortcuts(anchor,choices,placeholder){
++ const nav=document.createElement('label');nav.className='phone-jump';nav.textContent='快速前往';
++ const picker=document.createElement('select');
++ picker.setAttribute('aria-label','快速前往'+placeholder);
++ picker.add(new Option('選擇'+placeholder+'…',''));
++ choices.forEach(([text],i)=>picker.add(new Option(text,String(i))));
++ picker.onchange=()=>{
++  if(!picker.value)return;
++  const target=choices[Number(picker.value)][1];
++  picker.value='';
++  if(target?.isConnected)target.scrollIntoView({block:'start'});
++ };
++ nav.append(picker);anchor.before(nav);
++}
++function adapt(table){
++ if(done.has(table)||!table.closest('dialog'))return;
++ const rows=Array.from(table.rows),head=rows[0];
++ if(!head||!head.cells.length)return;
++ done.add(table);
++ const titled=[...head.cells].every(c=>c.tagName==='TH');
++ const titles=titled?[...head.cells].map(c=>c.textContent.trim()):[];
++ const week=table.querySelector('.weekday-row');
++ const body=rows.filter(r=>r.parentElement.tagName!=='THEAD'&&!(titled&&r===head));
++ if(!body.length)return;
++ table.classList.add('phone-table');
++ if(titled)head.classList.add('phone-head');
++ const availability=table.closest('.wa-scroll')&&body[0].querySelector('input[type=checkbox]');
++ const forced=table.closest('.wf-scroll')&&body[0].querySelector('select');
++ const monthly=titles.length>=28;
++ table.classList.add(availability?'phone-times':forced?'phone-fixed':monthly?'phone-month':'phone-records');
++ body.forEach(row=>{
++  [...row.cells].forEach((cell,i)=>{
++   let label=titles[i]||'';
++   if(i===0){cell.classList.add('phone-title');if(label&&label!=='欄位'&&!availability&&!forced&&!monthly)cell.dataset.mobileLabel=label;return}
++   if(availability||forced)label=label.replace('星期','週');
++   const day=monthly&&(/^\d{1,2}(?:日|（.）)?$/.test(label)||cell.hasAttribute('data-shift')||cell.title.match(/^\d{4}-\d\d-/));
++   if(day) {
++    if(week?.cells[i]) label+=' '+week.cells[i].textContent;
++    cell.classList.add('phone-date');
++   }else if(monthly)cell.classList.add('phone-total');
++   if(label)cell.dataset.mobileLabel=label;
++  })
++ });
++ if((monthly||forced)&&body.length>1){
++  const d=table.closest('dialog'),choices=[];
++  const add=(s,label)=>{const el=d.querySelector(s);if(el&&!el.hidden)choices.push([label,el])};
++  add('#schedule-batch-bar','批次鎖定與解除');
++  add('#schedule-edit','班別登錄');
++  add('.wf-controls','生效日期與特殊日期');
++  add('.wf-actions',forced?'預覽與重新讀取':'返回修改與儲存');
++  add('#auto-confirm-area','核對與儲存');
++  add('#st-confirm','核對與儲存');
++  body.forEach((row,i)=>choices.push([row.cells[0]?.textContent||'第 '+(i+1)+' 位',row]));
++  shortcuts(table.parentElement,choices,'員工或操作');
++ }
++}
++function visit(n){
++ if(n.nodeType!==1)return;
++ if(n.matches('#form-body form,form')&&n.querySelector('.rd-day')&&!n.querySelector('.phone-jump')){
++  const days=[...n.querySelectorAll('.rd-day')];
++  const choices=days.map(d=>[d.querySelector('h3').textContent,d]);
++  choices.push(['預覽固定規則',n.querySelector('button[type=submit]')]);
++  shortcuts(days[0],choices,'星期或預覽');
++ }
++ if(n.tagName==='TABLE')adapt(n);
++ else for(const t of n.querySelectorAll('table'))adapt(t);
++}
++visit(document.body);
++new MutationObserver(events=>{for(const e of events)for(const n of e.addedNodes)visit(n)}).observe(document.body,{childList:true,subtree:true});
++})();
++
++</script></body></html>

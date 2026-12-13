@@ -1,2 +1,5 @@
 gas/AutoSchedule.html text eol=lf
 gas/Suggestions.html text eol=lf
+gas/Portal.gs text eol=lf
+# The private base contains one embedded CR on a removed line. Preserve exact patch bytes.
+scripts/v73.patch -text -whitespace
