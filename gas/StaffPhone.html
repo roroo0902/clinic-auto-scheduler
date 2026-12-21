@@ -1,0 +1,519 @@
+<template id="staff-phone" data-entry="__STAFF_ENTRY__">
+<style>
+:host{display:block;width:100%;min-width:0;color-scheme:light;color:#153e39;background:#f4f6f3;font:16px/1.5 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;-webkit-text-size-adjust:100%;text-size-adjust:100%;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+main{max-width:760px;min-height:100vh;min-height:100dvh;margin:0 auto;overflow-wrap:anywhere;padding:10px 12px 24px;
+ padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+button,summary,a{font:inherit;cursor:pointer;touch-action:manipulation;color:#08685b}
+button,summary{min-height:44px;line-height:1.3;padding:6px 8px;font-weight:620}
+button{background:white;border:1px solid #d0dfd8;border-radius:11px;margin:0}
+button:disabled{opacity:.6}
+button:active{background:#deeee7}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #267ac2;outline-offset:2px}
+a{text-underline-offset:3px}
+h1,h2,h3,p{margin:0}
+h1,h2{font-size:18px;line-height:1.4}
+h3{font-size:16px}
+header,.between,.tags,.shift{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+header,.between{justify-content:space-between}
+header{margin:0 0 8px}
+header button{background:none;border:0;padding:4px;font-size:15px}
+header strong{letter-spacing:.04em}
+nav,.steps,.grid,.stat{display:grid;align-items:stretch;gap:4px;grid-template-columns:repeat(3,minmax(0,1fr))}
+nav{padding:4px;background:#e3ece7;border-radius:14px}
+nav button{border:none;background:none;color:#375952;font-size:16px;padding:6px 1px}
+nav button[aria-pressed=true],.launch button{background:#08685b;color:white}
+.steps{grid-template-columns:44px minmax(0,1fr) 44px;margin:10px 0;align-items:center;text-align:center}
+.steps button{font-size:24px;line-height:1;padding:0}
+.steps .middle{display:block;font-size:17px;line-height:1.4;border:0;background:none;width:100%}
+small,.note,.caption{display:block;color:#506963;font-size:14px;line-height:1.55;font-weight:450}
+section,details,.alert{background:white;border:1px solid #dce6e0;border-radius:15px;margin:10px 0;padding:12px}
+section>p+*,h2+p,.note+.note{margin-top:5px}
+.stats{margin-top:7px;font-size:15px;color:#395c54}
+.stat{padding:7px 0;text-align:center;background:#eff6f1;border-radius:10px;margin-top:9px}
+.stat strong{display:block}
+.grid{grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;gap:4px 3px;margin-top:10px}
+.grid>b{font-weight:560;color:#526861;font-size:14px}
+.grid>b:first-child,.grid>b:nth-child(7){color:#934026}
+.grid button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;padding:5px 0;font-size:16px;line-height:1.18;min-height:48px;letter-spacing:0}
+.grid button>span{font-size:14px;line-height:1.28;font-weight:580;max-width:100%}
+.grid button .badge{font-size:12px;color:#963a18;font-weight:650}
+.grid button[data-leave]{background:#fff1e7;border-color:#f6dfcb}
+.grid button[aria-current=date]{border-color:#08685b;box-shadow:inset 0 0 0 1px #08685b}
+.grid button[aria-pressed=true]{background:#08685b;color:white;border-color:#08685b}
+.grid button[aria-pressed=true] .badge{color:#ffefcd}
+.dates{padding:10px 7px}
+.dates .between{padding-inline:4px}
+.detail{scroll-margin-top:7px}
+.detail .shift{padding:5px 0}
+.shift b{min-width:3.5em}
+.leave{background:#fff0e4;border-color:#f2d6bd;color:#78391e}
+.leave.clear{color:#285848;background:#ebf4ed;border-color:#cee3d6}
+.alert,.leave.unknown{background:#fff7da;color:#715020;border-color:#e7dbaf}
+.tags{gap:6px 7px;margin-top:9px}
+.person{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:2px 7px;border-radius:8px;background:#fffaf6;padding:4px 8px;border:1px solid #ecc8aa}
+.person span{font-size:15px}
+.leave .note{color:inherit;margin-top:7px}
+summary{padding:12px 0}
+details{padding-block:3px}
+details[open]{padding-bottom:12px}
+details button{width:100%;text-align:left;font-weight:500;margin-bottom:5px}
+details button strong{margin-right:10px}
+.roster{padding-block:3px}
+.roster details{border-radius:0;padding:0;border:none;border-bottom:1px solid #dfe7e2;margin:0}
+.roster details[open]{padding-bottom:9px}
+.roster details:last-child{border-bottom:none}
+.roster summary{display:grid;grid-template-columns:1.25fr 1fr .95fr;align-items:center;font-weight:500;gap:4px}
+.roster summary::-webkit-details-marker{display:none}
+.roster summary span:last-child{text-align:right;color:#506963;font-size:15px}
+.month-person{margin-top:8px}
+.month-person .grid button{min-height:48px}
+.times{border-top:1px solid #e1e8e4;padding:9px 0}
+.times .tags{gap:5px 14px;margin-top:6px}
+footer{font-size:14px;color:#4b635c;line-height:1.65;padding:3px 1px}
+footer a{display:inline-flex;align-items:center;min-height:44px}
+/* The embedded strip can report vertical taps above their painted position.
+   Give each choice its own column, without intercepting touch or zoom events. */
+.launch{padding:9px 4px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 3px;text-align:center;align-content:center}
+.launch strong,.launch small{grid-column:1/-1}
+.launch button{width:100%;min-height:clamp(112px,56vh,172px);font-size:16px;line-height:1.5;letter-spacing:.02em;padding:8px 1px 6px;border:none}
+.launch button:nth-of-type(2){background:#24576b}
+.launch button:nth-of-type(3){background:#8b4529}
+.launch button span{display:block}
+.launch button span:first-child{font-size:20px;margin-bottom:7px}
+.launch small{font-size:13px}
+@media(max-height:210px){.launch{padding:3px;align-content:start}.launch strong,.launch small{display:none}.launch button{padding-top:24px}.launch button span:first-child{display:none}}
+@media(max-width:370px){
+ main{padding-inline:8px}.dates{padding-inline:4px}.grid{column-gap:2px}.grid button>span{font-size:13px}
+ nav button{font-size:15px}header button{padding-inline:2px}
+}
+@media(max-width:319px){
+ main{padding-inline:6px}nav,.stat,.roster summary{grid-template-columns:1fr}
+ .roster summary span:last-child{text-align:left}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .grid>b{display:none}.grid button{grid-column:auto!important}
+ .steps{grid-template-columns:1fr 1fr}.steps .middle{grid-column:1/-1;grid-row:1}
+ header,.tags{gap:4px}section,details,.alert{padding-inline:7px}
+}
+@media(orientation:landscape) and (max-height:500px){
+ header{margin-bottom:4px}main{padding-top:max(4px,env(safe-area-inset-top))}
+ .steps{margin-block:5px}.grid button{flex-flow:row wrap;align-items:center;justify-content:center;gap:4px}
+}
+</style>
+<main>
+  <header>
+    <button id="back">‹ 主選單</button>
+    <strong>瑞恩中醫診所</strong>
+    <div><button id="now">今天</button> <button id="refresh">重讀</button></div>
+  </header>
+  <nav aria-label="手機班表">
+    <button data-view="personal">我的班表</button>
+    <button data-view="all">整體班表</button>
+    <button data-view="daily">每日請假</button>
+  </nav>
+  <div class="steps">
+    <button id="prev" aria-label="上個月">‹</button>
+    <h1 id="month"></h1>
+    <button id="next" aria-label="下個月">›</button>
+  </div>
+  <div id="message" role="status" class="alert"></div>
+  <div id="content"></div>
+  <footer>
+    <div id="stamp"></div>
+    <p>請假名單每小時同步本月及下月。班別依原排班顯示，代班請向主管確認。</p>
+    <a id="sheet" target="_blank" rel="noopener noreferrer" hidden>查看每日班表試算表 ↗</a>
+  </footer>
+</main>
+</template>
+<script>
+(()=>{
+'use strict';
+function phonePlan(w,h,sw,sh,embedded){
+  const short=Math.min(sw,sh),long=Math.max(sw,sh);
+  const phone=short>0&&short<=500&&long<=1100;
+  // Some cross-site containers grant the frame only a fraction of the phone.
+  // Never infer a zoom factor from device pixels or change the user's zoom.
+  const width=w>h?long:short,height=w>h?short:long;
+  const clipped=w<width*.72&&h<height*.75&&(sw>sh||w<short*.94);
+  const desktopPage=w>=960&&w>width*1.6&&h>height*1.3;
+  if(embedded&&phone&&w>0&&h>0&&(clipped||desktopPage))return 'open';
+  return w<=760||phone&&w<=1024?'inline':'classic';
+}
+function phoneToday(now=new Date()){
+  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei'}).format(now);
+}
+function phoneStep(day,delta){
+  const date=new Date(day+'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate()+delta);
+  return date.toISOString().slice(0,10);
+}
+function phoneMonth(day,delta){
+  const [year,month,date]=day.split('-').map(Number);
+  const last=new Date(Date.UTC(year,month+delta,0)).getUTCDate();
+  return new Date(Date.UTC(year,month-1+delta,Math.min(date,last))).toISOString().slice(0,10);
+}
+function phoneLeave(entries,state){
+  if(entries==null)return state==='outside'?'不在請假同步範圍':'請假資料尚未取得';
+  return entries.length?'請假 '+entries.length+' 人':'無請假登記';
+}
+function phoneShift(code){
+  return code?[...code].map(c=>({A:'早',B:'午',C:'晚'})[c]||c).join(''):'未排班';
+}
+function phoneStatus(value){
+  return String(value||'').replace(/｜AUTO-[a-f0-9-]{36}$/i,'');
+}
+function phoneHours(code,times){
+  const shifts=[...code].map(c=>times[c]?.minutes);
+  return shifts.every(Number.isInteger)?Number((shifts.reduce((n,x)=>n+x,0)/60).toFixed(4)):null;
+}
+// Mount a single, read-only page. Keep the Apps Script RPC in the signed-in document.
+const template=document.getElementById('staff-phone');
+const entry=template.dataset.entry;
+const plan=()=>phonePlan(innerWidth,innerHeight,screen.width,screen.height,self!==top);
+const sourceLink=document.querySelector('footer a[href^="https://docs.google.com/spreadsheets/"]')?.href;
+const portalLink=document.querySelector('.bar a')?.href;
+const titles={personal:'我的班表',all:'整體班表',daily:'每日請假'};
+let active=null,launcher=null,stayInline=false;
+function shell(doc){
+  const host=doc.createElement('div');
+  host.id='staff-phone-view';
+  const style=doc.createElement('style');
+  style.textContent='html,body{margin:0!important;padding:0!important;background:#f4f6f3!important;width:100%!important;min-width:0!important;height:auto!important;overflow:visible!important;display:block!important}body>:not(#staff-phone-view){display:none!important}#staff-phone-view{display:block!important;width:100%!important;min-width:0!important}';
+  host.append(style);
+  doc.body.append(host);
+  const root=host.attachShadow({mode:'open'});
+  root.append(doc.importNode(template.content,true));
+  doc.defaultView.scrollTo(0,0);
+  return {host,root};
+}
+function show(view,win=window){
+  if(active)active();
+  const doc=win.document,{host,root}=shell(doc);
+  const get=id=>root.getElementById(id);
+  const make=(tag,text,cls)=>{
+    const node=doc.createElement(tag);
+    if(text!=null)node.textContent=text;
+    if(cls)node.className=cls;
+    return node;
+  };
+  const button=(label,click,aria)=>{
+    const b=make('button',label);
+    if(aria)b.setAttribute('aria-label',aria);
+    b.onclick=click;
+    return b;
+  };
+  const content=get('content'),message=get('message');
+  let selected=phoneToday(),model=null,sequence=0,loaded=0,whole=false,calendarOpen=false;
+  const standalone=win!==window;
+  function close(){
+    ++sequence;
+    doc.removeEventListener('visibilitychange',resume);
+    win.removeEventListener('pagehide',depart);
+    window.removeEventListener('pagehide',discard);
+    host.remove();
+    if(active===close)active=null;
+    if(standalone&&!win.closed)win.close();
+    else document.querySelector('[data-schedule="'+(view==='all'?'all':'personal')+'"]')?.focus({preventScroll:true});
+  }
+  function discard(){if(standalone)close()}
+  function depart(){if(standalone&&active===close){++sequence;active=null;window.removeEventListener('pagehide',discard)}}
+  function resume(){
+    if(!doc.hidden&&model&&Date.now()-loaded>300000){
+      const today=(model.calendar||model.calendarLeave).today;
+      load(view,selected===today?phoneToday():selected);
+    }
+  }
+  active=close;
+  if(standalone){
+    get('back').textContent='‹ 返回';
+    win.addEventListener('pagehide',depart);
+    window.addEventListener('pagehide',discard);
+  }
+  get('back').onclick=()=>{
+    if(!standalone&&plan()==='open'){close();launch()}
+    else if(entry==='daily'&&!standalone&&portalLink)win.top.location.href=portalLink;
+    else close();
+  };
+  doc.addEventListener('visibilitychange',resume);
+  if(sourceLink){get('sheet').hidden=false;get('sheet').href=sourceLink}
+  get('now').onclick=()=>load(view,phoneToday());
+  get('refresh').onclick=()=>load(view,selected);
+  get('prev').onclick=()=>load(view,phoneMonth(selected,-1));
+  get('next').onclick=()=>load(view,phoneMonth(selected,1));
+  const tabs=[...root.querySelectorAll('nav button')];
+  for(const tab of tabs)tab.onclick=()=>load(tab.dataset.view,selected);
+  function load(nextView,key){
+    const id=++sequence,month=key.slice(0,7);
+    view=nextView;selected=key;model=null;calendarOpen=false;whole=false;
+    content.replaceChildren();get('stamp').textContent='';
+    for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.view===view));
+    get('month').textContent=month.slice(0,4)+' 年 '+Number(month.slice(5))+' 月';
+    message.hidden=false;message.textContent='正在讀取'+titles[view]+'…';
+    const current=()=>id===sequence&&active===close&&!win.closed;
+    const fail=()=>{
+      if(!current())return;
+      model=null;content.replaceChildren();message.hidden=false;
+      message.replaceChildren(make('p','班表暫時無法讀取。請確認登入的 Google 帳號。'),
+        button('重新讀取',()=>load(view,selected)));
+    };
+    const ok=data=>{
+      if(!current())return;
+      const cal=data?.calendar||data?.calendarLeave;
+      if(!cal||data.month!==month||cal.month!==month||!Array.isArray(cal.days)||
+        (view==='daily'?!Array.isArray(data.shifts):data.view!==view||data.canEdit||!Array.isArray(data.employees)))return fail();
+      model=data;loaded=Date.now();message.hidden=true;
+      try{paint()}catch{fail()}
+    };
+    try{
+      const rpc=google.script.run.withFailureHandler(fail).withSuccessHandler(ok);
+      if(view==='daily')rpc.getDailyStaffBoard(month);
+      else rpc.getScheduleForDisplay({view,month});
+    }catch{fail()}
+  }
+  function pick(key,focus=false){
+    if(key.slice(0,7)!==model.month)return load(view,key);
+    selected=key;calendarOpen=false;whole=false;paint();
+    if(focus)get('day').scrollIntoView({block:'nearest'});
+  }
+  function names(entries){return entries.map(x=>x.name+' '+x.period).join('、')}
+  function writeLeave(parent,cal,i,label){
+    const entries=cal.days[i];
+    const box=make('section',null,'leave'+(entries==null?' unknown':entries.length?'':' clear'));
+    box.setAttribute('aria-label','每日請假名單');
+    box.setAttribute('aria-live','polite');
+    box.append(make('h2',label+' · '+phoneLeave(entries,cal.state)));
+    if(entries?.length){
+      const group=make('div',null,'tags');
+      for(const e of entries){
+        const person=make('div',null,'person');
+        person.append(make('b',e.name),make('span',e.period));
+        group.append(person);
+      }
+      box.append(group);
+    }
+    if(cal.stale&&entries!=null)box.append(make('p','同步已超過兩小時，請向主管確認。','note'));
+    if(entries==null&&cal.state!=='outside')box.append(make('p','請重新讀取或聯絡管理者。','note'));
+    parent.append(box);
+  }
+  function leaveIndex(cal){
+    const details=make('details'),summary=make('summary');
+    details.append(summary);
+    let count=0;
+    cal.days.forEach((entries,i)=>{
+      if(!entries?.length)return;
+      ++count;
+      const b=button('',()=>pick(dateKey(i),true));
+      b.append(make('strong',dateLabel(i)),make('span',names(entries)));
+      details.append(b);
+    });
+    if(count){
+      summary.textContent='整月請假名單（'+count+' 天有登記）';
+      content.append(details);
+    }
+    if(cal.state==='partial')content.append(make('p','部分日期尚未取得請假資料。','alert'));
+  }
+  function dateKey(i){return model.month+'-'+String(i+1).padStart(2,'0')}
+  function dateLabel(i){
+    const w='日一二三四五六'[new Date(dateKey(i)+'T00:00:00Z').getUTCDay()];
+    return Number(model.month.slice(5))+'/'+(i+1)+'（'+w+'）';
+  }
+  function calendar(cal,person){
+    const grid=make('div',null,'grid');
+    for(const w of '日一二三四五六')grid.append(make('b',w));
+    cal.days.forEach((entries,i)=>{
+      const key=dateKey(i),code=person?.days[i],locked=person?.dayLocks?.[i]?.locked;
+      const aria=[dateLabel(i),person?phoneShift(code):'',locked?'已鎖定':'',phoneLeave(entries,cal.state),entries?names(entries):''].filter(Boolean).join('，');
+      const b=button('',()=>pick(key,true),aria);
+      b.dataset.date=key;
+      if(!i)b.style.gridColumnStart=new Date(key+'T00:00:00Z').getUTCDay()+1;
+      if(key===cal.today)b.setAttribute('aria-current','date');
+      b.setAttribute('aria-pressed',String(key===selected));
+      b.append(make('strong',i+1));
+      if(person){
+        b.dataset.shift=code;
+        b.append(make('span',code?phoneShift(code):'—'));
+      }
+      if(entries?.length){
+        b.setAttribute('data-leave','');
+        b.append(make('span','假 '+entries.length,'badge'));
+      }else if(entries==null&&cal.state==='partial')b.append(make('span','待查','badge'));
+      grid.append(b);
+    });
+    return grid;
+  }
+  function personTimes(parent,e,i){
+    const code=e.days[i],hours=phoneHours(code,model.shiftTimes);
+    if(!code)parent.append(make('p','未排班'));
+    for(const c of code){
+      const shift=model.shiftTimes[c],line=make('div',null,'shift');
+      line.append(make('b',c+' '+(shift?.name||phoneShift(c))),make('span',shift?.span||'時間待確認'));
+      if(shift?.rest)line.append(make('small','扣休 '+shift.rest+' 分鐘'));
+      parent.append(line);
+    }
+    parent.append(make('small',(hours==null?'工時待確認':'共 '+hours+' 小時')+(e.dayLocks?.[i]?.locked?' · 已鎖定':'')));
+  }
+  function summary(person){
+    const card=make('section',null,'dates');
+    const who=make('div',null,'between');
+    who.append(make('h2',person.name),make('strong',person.workDays+' 天 · '+person.hours+' 小時'));
+    const std=model.standard,status=phoneStatus(person.status);
+    card.append(who);
+    if(std||status)card.append(make('small',[std?'標準 '+std.workDays+' 天／'+std.hours+' 小時':'',status].filter(Boolean).join(' · ')));
+    return card;
+  }
+  function todayBar(i,showGrid){
+    const bar=make('div',null,'steps');
+    const label=dateLabel(i),head=showGrid?button(label+(calendarOpen?' ▴':' ▾'),()=>{calendarOpen=!calendarOpen;paint()},'選擇日期 '+label):make('h2',label);
+    head.className='middle';
+    if(showGrid)head.setAttribute('aria-expanded',String(calendarOpen));
+    bar.append(button('‹',()=>pick(phoneStep(selected,-1)),'前一天'),head,button('›',()=>pick(phoneStep(selected,1)),'後一天'));
+    return bar;
+  }
+  function everyone(cal,i){
+    const people=model.employees;
+    if(!people.length)return;
+    const heading=make('div',null,'between');
+    const hours=Number(people.reduce((n,e)=>n+e.hours,0).toFixed(4));
+    heading.append(make('h2',people.length+' 人 · '+hours+' 小時／月'),button(whole?'按日查看':'看整月',()=>{whole=!whole;paint()}));
+    content.append(heading);
+    if(whole){
+      for(const e of people){
+        const card=summary(e);
+        card.classList.add('month-person');
+        card.append(calendar(cal,e));
+        content.append(card);
+      }
+      return;
+    }
+    const stat=make('div',null,'stat');
+    for(const c of 'ABC')stat.append(make('strong',phoneShift(c)+'班 '+people.filter(e=>e.days[i].includes(c)).length+' 人'));
+    content.append(stat);
+    const list=make('section',null,'roster');
+    list.setAttribute('aria-label','全員班別');
+    for(const e of people){
+      const code=e.days[i],hours=phoneHours(code,model.shiftTimes);
+      const row=make('details'),head=make('summary');
+      head.append(make('strong',e.name),make('span',phoneShift(code)),make('span',(hours==null?'待確認':hours+' 時')+' ▾'));
+      row.append(head);personTimes(row,e,i);list.append(row);
+    }
+    content.append(list);
+  }
+  function shifts(i){
+    if(!model.shifts.every(s=>Array.isArray(s.days))){
+      content.append(make('p','本月班表尚未提供。','alert'));return;
+    }
+    const group=make('section');
+    group.append(make('h2','當日班表'));
+    for(const shift of model.shifts){
+      const row=make('div',null,'times'),title=make('div',null,'between'),tags=make('div',null,'tags');
+      title.append(make('h3',shift.code+' '+phoneShift(shift.code)+'班'),make('small',shift.span));
+      if(!shift.days[i]?.length)tags.append(make('small','未排班'));
+      else for(const name of shift.days[i])tags.append(make('span',name));
+      row.append(title,tags);group.append(row);
+    }
+    content.append(group);
+  }
+  function paint(){
+    content.replaceChildren();
+    const i=Number(selected.slice(-2))-1,cal=model.calendar||model.calendarLeave;
+    const person=view==='personal'&&model.employees[0];
+    if(person){
+      const card=summary(person);
+      card.append(calendar(cal,person));
+      const stats=[...'ABC'].map(c=>phoneShift(c)+'班 '+person.days.filter(s=>s.includes(c)).length).join('　');
+      card.append(make('p',stats,'stats'));
+      content.append(card);
+    }
+    const day=make('div',null,'detail');
+    day.id='day';day.append(todayBar(i,!person));
+    if(!person&&calendarOpen)day.append(calendar(cal));
+    if(person){
+      const panel=make('section');
+      panel.append(make('h2',dateLabel(i)+' · '+phoneShift(person.days[i])));
+      if(person.days[i])personTimes(panel,person,i);
+      day.append(panel);
+    }
+    writeLeave(day,cal,i,dateLabel(i));content.append(day);
+    if(view!=='daily'&&!model.employees.length)content.append(make('p','本月班表尚未提供。','alert'));
+    leaveIndex(cal);
+    if(view==='all')everyone(cal,i);
+    if(view==='daily')shifts(i);
+    get('stamp').textContent=[cal.updated&&cal.state!=='outside'?'請假同步 '+cal.updated.slice(5).replace('-','/'):'',
+      model.readAt?'班表讀取 '+model.readAt.slice(11)+'（台北）':''].filter(Boolean).join(' · ');
+  }
+  load(view,selected);
+}
+
+function launch(){
+  if(launcher)return;
+  if(active)active();
+  const {host,root}=shell(document);
+  launcher=host;
+  const main=root.querySelector('main');
+  main.className='launch';
+  const heading=document.createElement('strong');
+  heading.textContent='瑞恩員工班表';
+  main.replaceChildren(heading);
+  for(const key of Object.keys(titles)){
+    const b=document.createElement('button');
+    b.setAttribute('aria-label',titles[key]);
+    const icon=document.createElement('span');
+    icon.setAttribute('aria-hidden','true');icon.textContent='↗';
+    const first=document.createElement('span'),last=document.createElement('span');
+    first.textContent=titles[key].slice(0,2);last.textContent=titles[key].slice(2);
+    b.append(icon,first,last);
+    b.onclick=()=>{
+      // Only a direct tap may create a new document. Its DOM stays local. No URL carries staff data.
+      let win;
+      if(plan()==='open'){
+        try{
+          win=window.open('','_blank');
+          if(win){
+            win.opener=null;
+            win.document.title=titles[key]+'｜瑞恩中醫診所';
+            win.document.documentElement.lang='zh-Hant';
+            const meta=win.document.createElement('meta');
+            meta.name='viewport';meta.content='width=device-width,initial-scale=1,viewport-fit=cover';
+            win.document.head.append(meta);
+            show(key,win);
+            return;
+          }
+        }catch{if(win&&!win.closed)win.close()}
+      }
+      host.remove();launcher=null;stayInline=true;show(key);
+    };
+    main.append(b);
+  }
+  const note=document.createElement('small');
+  note.textContent='點選後在新分頁開啟';
+  main.append(note);
+}
+function adapt(){
+  if(!innerWidth||!innerHeight)return;
+  const mode=plan();
+  if(mode==='open'){
+    if(!stayInline)launch();
+    return;
+  }
+  stayInline=false;
+  if(launcher&&!active){launcher.remove();launcher=null}
+  if(entry==='daily'&&mode==='inline'&&!active)show('daily');
+}
+if(entry==='menu'){
+  for(const b of document.querySelectorAll('button[data-schedule]')){
+    b.addEventListener('click',event=>{
+      if(plan()==='classic')return;
+      event.stopImmediatePropagation();
+      if(plan()==='open')launch();
+      else show(b.dataset.schedule);
+    },true);
+  }
+}
+// A nested frame can receive its final bounds after the document is ready.
+// Recheck on rotation without reloading the selected month or the current day.
+adapt();
+requestAnimationFrame(adapt);
+window.addEventListener('pageshow',adapt);
+window.addEventListener('resize',adapt);
+})();
+</script>
