@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<base target="_top">
+<title>員工班表｜瑞恩中醫診所</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.55 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;color:#173936;background:#f5f6f2;--ink:#153d38;--teal:#09675d;--muted:#5b6e69;--line:#dbe3dd;--rust:#9a4227;--pale:#fff2e9}
+body,h1,h2,p{margin:0}
+body{min-height:100svh;padding:0 max(18px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+[hidden]{display:none!important}
+button,a{font:inherit;color:inherit;touch-action:manipulation}
+button{cursor:pointer;background:none;border:0;border-radius:10px;padding:0;min-height:44px}
+button:disabled{opacity:.55;cursor:wait}
+a{color:var(--teal);text-decoration-thickness:1px;text-underline-offset:.25em}
+button:hover{background:#e4eee8}
+:focus-visible{outline:3px solid #3584bd;outline-offset:2px}
+svg{vertical-align:middle;display:inline-block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.wrap{width:min(1060px,100%);margin:auto}
+.bar,.brand,.controls,.dateNav,.heading,.row,.toolbar,footer,.monthHead,.key{display:flex;align-items:center}
+.bar,.heading,.dateNav,.toolbar,footer,.monthHead{justify-content:space-between;gap:10px}
+.bar{padding:22px 0;border-bottom:1px solid #ccd9d1}
+.brand{gap:10px;font-weight:700;letter-spacing:.1em}
+.brand svg{width:32px;height:32px;color:var(--teal)}
+.bar a{font-size:14px;font-weight:600}
+.heading{margin:24px 0 20px}
+h1,h2,.calendarTitle{color:var(--ink);letter-spacing:.04em;font-weight:760;line-height:1.3}
+h1{font-size:clamp(26px,4vw,34px)}
+h2{font-size:clamp(22px,3vw,28px)}
+.controls{gap:9px}
+.controls button,.toolbar button,#retry{color:var(--teal);padding:0 14px;border:1px solid #c9d7cf;background:white;font-weight:600}
+.controls button:hover,.toolbar button:hover,#retry:hover{background:#e3efe8}
+.controls .solid{color:white;background:var(--teal);border-color:var(--teal)}
+.controls .solid:hover{background:#09574f}
+#refresh svg{margin-right:6px;width:17px}
+#message{border:1px solid var(--line);background:white;border-radius:16px;padding:24px;line-height:1.8}
+#retry{margin-top:12px}
+#board{display:grid;grid-template-columns:minmax(310px, .89fr) minmax(0,1.24fr);gap:22px;align-items:start}
+aside,.detail{background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 4px 12px #1b4b351f}
+aside{padding:14px 14px 18px}
+.monthHead{margin-bottom:12px}
+.calendarTitle{font-size:19px}
+.arrow{color:var(--teal);width:44px;flex-shrink:0}
+#dates{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+#dates b{font-size:14px;color:var(--muted);font-weight:550;padding:0 0 5px}
+#dates b:first-child,#dates b:nth-child(7){color:var(--rust)}
+#dates button{line-height:1.2;min-height:52px;padding:4px 0;font-size:17px;font-weight:560;position:relative;font-variant-numeric:tabular-nums}
+#dates small{display:block;height:16px;margin-top:2px;color:var(--rust);font-size:12px;font-weight:600}
+#dates .hasLeave{background:var(--pale)}
+#dates .hasLeave[aria-pressed=false]:hover{background:#ffdfc8}
+#dates [aria-current]{box-shadow:inset 0 0 0 2px var(--teal)}
+#dates [aria-pressed=true]{background:var(--teal);color:#fff}
+#dates [aria-pressed=true] small{color:#fff}
+.key{gap:7px;color:var(--muted);font-size:13px;margin:15px 3px 0;padding-top:14px;border-top:1px solid var(--line)}
+.key i{height:10px;width:10px;background:#c56945;border-radius:3px}
+.toolbar{display:none}
+.detail{overflow:hidden}
+.dateNav{padding:14px 18px}
+#dateText{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;align-items:baseline}
+#dateText span{font-size:16px;font-weight:570}
+#leave{margin:0 18px 12px;background:#ffefe4;border-radius:12px;color:#77341e;padding:16px 18px}
+#leave.clear{background:#eef5f0;color:#35584e}
+#leave.unknown{background:#f4f1e6;color:#745018}
+#leaveHead{display:flex;align-items:center;gap:8px;font-size:17px;font-weight:730}
+#leaveHead span{font-size:14px;font-weight:550}
+#people{display:flex;flex-wrap:wrap;gap:7px 10px;margin-top:10px}
+#people:empty{display:none}
+.person{display:inline-flex;gap:7px;background:#fffaf6;border:1px solid #f3cdba;align-items:center;border-radius:8px;padding:4px 10px;flex-wrap:wrap}
+.person b{font-size:17px}
+.person span{font-size:14px}
+#warning{font-size:14px;color:#8c4019;margin-top:7px}
+#shifts{padding:0 22px}
+#shifts .noMonth{padding:12px 0 20px;color:var(--muted)}
+.row{align-items:flex-start;gap:20px;padding:17px 0}
+.row+.row{border-top:1px solid var(--line)}
+.shiftName{min-width:103px;flex:0 0 103px}
+.shiftName strong{font-size:17px}
+.shiftName i{font:700 14px/26px system-ui;display:inline-block;text-align:center;background:#e0f1ec;color:#226558;border-radius:8px;margin-right:8px;width:26px}
+.row:nth-child(2) i{color:#7a5314;background:#faefcf}
+.row:nth-child(3) i{color:#504885;background:#edeafc}
+.shiftName small{font-size:14px;display:block;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:5px}
+.members{display:flex;flex-wrap:wrap;gap:5px 14px;line-height:1.8;font-weight:550}
+.members span{white-space:nowrap}
+.note,footer,#stamp,.noteText{color:var(--muted);font-size:14px}
+.note{padding:14px 22px 17px;background:#f8faf8;border-top:1px solid #e7ece8}
+#stamp{display:flex;gap:2px 14px;flex-wrap:wrap;margin-top:6px;font-size:13px;font-variant-numeric:tabular-nums}
+#stamp span{white-space:nowrap}
+footer{margin:20px 0;flex-wrap:wrap}
+@media(max-width:780px){
+ body{padding-inline:14px}.bar{padding:13px 0}.bar a{font-size:13px}.brand{font-size:15px;gap:6px;letter-spacing:.04em}.brand svg{width:26px;height:26px}
+ .heading{margin:15px 0}.controls{gap:6px}.controls button,.toolbar button{font-size:15px;padding:0 11px}
+ #board{display:flex;flex-direction:column;gap:10px}.toolbar{display:flex;width:100%}.toolbar button{display:flex;justify-content:space-between;align-items:center;width:100%;font-size:16px;padding:0 13px}
+ .toolbar button[aria-expanded=true] svg{transform:rotate(180deg)}
+ aside,.detail{width:100%;border-radius:15px;box-shadow:0 2px 8px #1b4b350a}
+ aside:not(.open){display:none}
+ .dateNav{padding:8px}.row{gap:12px;padding:14px 0}.shiftName{min-width:91px;flex-basis:91px}
+ #leave{margin:0 12px 6px;padding:13px}#shifts{padding-inline:16px}.members{gap:3px 12px}
+ .note{padding:12px 16px}.monthHead{margin-bottom:5px}#dates{gap:2px}#dates button{min-height:46px}
+ footer{margin-top:15px;font-size:13px}
+}
+@media(max-width:360px){
+ body{padding-inline:9px}.bar a{font-size:12px}.brand{font-size:14px}
+ h1{font-size:23px}h2{font-size:20px}.controls button{padding-inline:9px}
+ #refresh svg{display:none}.members{gap:3px 9px}.row{gap:7px}#shifts{padding-inline:12px}.shiftName small{font-size:13px}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
+  <symbol id="prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+</svg>
+<div class="wrap">
+  <header class="bar">
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 28V14C16 7 21 3 29 3c0 9-4 14-13 14M16 24C7 24 3 19 3 11c8 0 13 4 13 12M16 17l7-8M16 24l-7-7"/></svg>瑞恩中醫診所</div>
+    <a href="__PORTAL_URL__">個人月曆與整體班表 ↗</a>
+  </header>
+  <div class="heading">
+    <h1>員工班表</h1>
+    <div class="controls">
+      <button id="today" disabled>今天</button>
+      <button id="refresh" class="solid" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8m0-6v6h-6"/></svg>重新讀取</button>
+    </div>
+  </div>
+  <main>
+    <div id="message" role="status"><p id="status">正在讀取班表與請假名單…</p><button id="retry" hidden>再試一次</button></div>
+    <div id="board" hidden>
+      <div class="toolbar"><button id="toggle" aria-expanded="false" aria-controls="calendar"><span id="pickerLabel">選擇日期</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></button></div>
+      <aside id="calendar" aria-label="按日期查看班表及請假">
+        <div class="monthHead">
+          <button class="arrow" id="prevMonth" aria-label="上個月"><svg aria-hidden="true"><use href="#prev"/></svg></button>
+          <div id="month" class="calendarTitle"></div>
+          <button class="arrow" id="nextMonth" aria-label="下個月"><svg aria-hidden="true"><use href="#next"/></svg></button>
+        </div>
+        <div id="dates"></div>
+        <div class="key"><i></i><span id="legend">日期下方顯示請假人數</span></div>
+      </aside>
+      <section class="detail" aria-labelledby="dateText">
+        <div class="dateNav">
+          <button class="arrow" id="prevDay" aria-label="前一天"><svg aria-hidden="true"><use href="#prev"/></svg></button>
+          <h2 id="dateText" aria-live="polite"></h2>
+          <button class="arrow" id="nextDay" aria-label="後一天"><svg aria-hidden="true"><use href="#next"/></svg></button>
+        </div>
+        <section id="leave" aria-label="請假名單" aria-live="polite">
+          <div id="leaveHead"></div><div id="people"></div><p id="warning" hidden></p>
+        </section>
+        <div id="shifts"></div>
+        <div class="note">班別依原排班顯示，請假不會自動扣班。代班請向主管確認。<span id="stamp"></span></div>
+      </section>
+    </div>
+  </main>
+  <footer><span>請假名單每小時同步，涵蓋本月與下月。</span><a href="__DAILY_SHEET_URL__">查看每日班表試算表 ↗</a></footer>
+</div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+};
+const weekdays = '日一二三四五六';
+const pad = n => String(n).padStart(2,'0');
+const dayKey = d => d.toISOString().slice(0,10);
+const dateOf = key => new Date(key+'T00:00:00Z');
+let model, selected, request = 0, pending = null, lastRead = 0;
+function toggleCalendar(expanded) {
+  $('toggle').setAttribute('aria-expanded',String(expanded));
+  $('calendar').classList.toggle('open',expanded);
+}
+function drawDates() {
+  const cal = model.calendar, month = model.month;
+  const title = month.slice(0,4)+' 年 '+Number(month.slice(5))+' 月';
+  $('month').textContent=title;
+  $('pickerLabel').textContent=title+'　選擇日期';
+  $('legend').textContent=cal.state==='outside'?'本月不在請假同步範圍內'
+    :cal.state==='unavailable'?'請假名單暫時無法讀取':'日期下方顯示請假人數';
+  const grid = $('dates');
+  grid.replaceChildren(...[...weekdays].map(x=>el('b',x)));
+  const offset = dateOf(month+'-01').getUTCDay();
+  cal.days.forEach((people,i) => {
+    const key=month+'-'+pad(i+1), day=el('button',i+1);
+    if (!i) day.style.gridColumnStart=offset+1;
+    if (key===cal.today) day.setAttribute('aria-current','date');
+    const label=people==null?'請假資料未提供':people.length?people.length+' 人請假':'無請假登記';
+    day.setAttribute('aria-label',key+'，'+label);
+    day.dataset.date=key;
+    if (people?.length) day.className='hasLeave';
+    day.append(el('small',people?.length?people.length+'人':people==null&&cal.state==='partial'?'？':''));
+    day.onclick=()=>{toggleCalendar(false);choose(key)};
+    grid.append(day);
+  });
+}
+function drawDay() {
+  const index = Number(selected.slice(-2))-1;
+  const cal = model.calendar, entries = cal.days[index];
+  const current = selected===cal.today;
+  for (const day of $('dates').querySelectorAll('button')) day.setAttribute('aria-pressed',String(day.dataset.date===selected));
+  $('dateText').replaceChildren(Number(selected.slice(5,7))+' 月 '+(index+1)+' 日',
+    el('span','週'+weekdays[dateOf(selected).getUTCDay()]+(current?' · 今天':'')));
+  $('leave').className=entries==null?'unknown':entries.length?'':'clear';
+  const empty = cal.state==='outside'?'此月份不在同步範圍內':'資料尚未取得';
+  $('leaveHead').replaceChildren('請假名單',el('span',entries==null?empty:entries.length?entries.length+' 人':'無請假登記'));
+  $('people').replaceChildren();
+  for (const entry of entries||[]) {
+    const node=el('div',null,'person');
+    node.append(el('b',entry.name),el('span',entry.period));
+    $('people').append(node);
+  }
+  const warn = entries==null && cal.state!=='outside' ? '請重新讀取，若仍無法顯示請聯絡管理者。'
+    :cal.stale && entries!=null ? '距離上次同步已超過兩小時，請向主管確認最新異動。':'';
+  $('warning').hidden=!warn;
+  $('warning').textContent=warn;
+  $('shifts').replaceChildren();
+  const hasSchedule=model.shifts.every(shift=>Array.isArray(shift.days));
+  if (!hasSchedule) $('shifts').append(el('p','本月班表尚未提供。','noMonth'));
+  for (const shift of hasSchedule ? model.shifts : []) {
+    const row=el('div',null,'row'), label=el('div',null,'shiftName');
+    label.append(el('i',shift.code),el('strong',({A:'早班',B:'午班',C:'晚班'})[shift.code]),el('small',shift.span));
+    const names=el('div',null,'members'), people=shift.days?.[index];
+    if (!people?.length) names.append(el('span',people?'未排班':'本月尚無班表','noteText'));
+    else for (const person of people) names.append(el('span',person));
+    row.append(label,names);
+    $('shifts').append(row);
+  }
+  $('stamp').replaceChildren();
+  if (cal.updated && cal.state!=='outside') $('stamp').append(el('span','請假同步 '+cal.updated.slice(5).replace('-','/')));
+  $('stamp').append(el('span','班表讀取 '+model.readAt.slice(11)+'（台北）'));
+}
+function choose(key) {
+  if (model && key.slice(0,7)===model.month) {
+    selected=key; drawDay();
+  } else load(key);
+}
+function load(key) {
+  const id=++request;
+  pending=key; model=null;
+  $('board').hidden=true;
+  $('status').textContent='正在讀取班表與請假名單…';
+  $('message').hidden=false;
+  $('retry').hidden=$('refresh').disabled=$('today').disabled=true;
+  const fail=()=>{
+    if (id!==request) return;
+    $('status').textContent='暫時無法讀取班表。請確認使用診所登記的 Google 帳號，再重新讀取。';
+    $('retry').hidden=$('today').disabled=false;
+  };
+  google.script.run.withFailureHandler(fail).withSuccessHandler(data=>{
+    if (id!==request) return;
+    if (!data || (key && data.month!==key.slice(0,7))) return fail();
+    model=data; selected=key||model.calendar.today; lastRead=Date.now();
+    drawDates(); drawDay();
+    $('refresh').disabled=$('today').disabled=false;
+    $('message').hidden=true; $('board').hidden=false;
+  }).getDailyStaffBoard(key?key.slice(0,7):null);
+}
+function step(days) {
+  const t=dateOf(selected);
+  t.setUTCDate(t.getUTCDate()+days);
+  toggleCalendar(false);
+  choose(dayKey(t));
+}
+function switchMonth(delta) {
+  const t=dateOf(model.month+'-01');
+  t.setUTCMonth(t.getUTCMonth()+delta);
+  choose(dayKey(t));
+}
+$('prevDay').onclick=()=>step(-1);
+$('nextDay').onclick=()=>step(1);
+$('prevMonth').onclick=()=>switchMonth(-1);
+$('nextMonth').onclick=()=>switchMonth(1);
+$('today').onclick=()=>{toggleCalendar(false);load(null)};
+$('refresh').onclick=()=>load(selected);
+$('retry').onclick=()=>load(pending);
+$('toggle').onclick=()=>toggleCalendar(!$('calendar').classList.contains('open'));
+document.addEventListener('visibilitychange',()=>{
+  if (!document.hidden && model && Date.now()-lastRead>300000) load(selected===model.calendar.today?null:selected);
+});
+load(null);
+</script>
+</body>
+</html>

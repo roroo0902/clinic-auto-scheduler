@@ -1,0 +1,125 @@
+<style>
+#schedule-dialog .staff-leave{clear:both;color:#24453e;background:#eef6f1;border:1px solid #c4dbd0;border-radius:10px;padding:9px 13px;margin:9px 0;line-height:1.55}
+#schedule-dialog.is-batch .staff-leave{display:none}
+#schedule-dialog .staff-leave[data-tone=leave]{color:#76361e;background:#fff1e8;border-color:#edcbb8}
+#schedule-dialog .staff-leave[data-tone=unknown]{color:#695522;background:#fffaea;border-color:#e8dcb7}
+#schedule-dialog .leave-line{display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap;font-size:15px}
+#schedule-dialog .leave-names{flex:1 1 180px;display:flex;flex-wrap:wrap;gap:2px 16px}
+#schedule-dialog .leave-names>span{white-space:nowrap}
+#schedule-dialog .leave-foot{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 12px;font-size:13px;margin-top:3px}
+#schedule-dialog details.leave-month{margin-top:3px}
+#schedule-dialog .leave-month summary{cursor:pointer;font-size:14px;font-weight:650;line-height:2.2}
+#schedule-dialog .leave-index{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(285px,100%),1fr));gap:5px;margin:3px 0 8px}
+#schedule-dialog .leave-index button{font-size:14px;display:flex;align-items:baseline;gap:10px;text-align:left;min-height:44px;margin:0;border:1px solid #ccd8d3;background:#fff;color:#24453e;padding:8px 10px}
+#schedule-dialog .leave-index button:hover{background:#e0eee5}
+#schedule-dialog .leave-index strong{white-space:nowrap}
+#schedule-dialog .calendar .day .leave-badge{display:block;width:fit-content;margin:3px auto 0;border-radius:5px;color:#903c24;background:#ffebe0;font:600 12px/1.45 system-ui;padding:0 5px;letter-spacing:0}
+#schedule-dialog.is-batch .leave-badge{display:none!important}
+#schedule-dialog thead th.has-staff-leave{background:#ffdec8;color:#813019;box-shadow:inset 0 -3px #ba5e39;cursor:pointer}
+#schedule-dialog .leave-inline{display:block;color:#76361e;font-size:15px;font-weight:600;margin-top:4px;white-space:normal}
+@media(max-width:800px){
+ #schedule-dialog .staff-leave{padding:8px 10px}
+ #schedule-dialog .leave-line{gap:4px 9px}
+ #schedule-dialog .leave-foot{font-size:12px}
+ #schedule-dialog .calendar .day .leave-badge{padding:0 2px;font-size:11px}
+ #schedule-dialog .leave-month summary{line-height:2.6}
+}
+</style>
+<script>
+// A save or lock response has the unchanged roster schema. Reuse only this open
+// page's same-month calendar until the next explicit read (including failures).
+let currentStaffLeave=null;
+function staffLeaveText(entries) {
+  if (entries==null) return '請假資料尚未取得';
+  return entries.length ? entries.map(e=>e.name+' '+e.period).join(' ｜ ') : '無請假登記';
+}
+function staffLeaveSelect(data,index) {
+  const section=rosterGet('staff-leave');
+  if (!section || !data.calendarLeave) return;
+  const cal=data.calendarLeave;
+  const day=index>=0 ? index : cal.today.startsWith(data.month+'-') ? Number(cal.today.slice(-2))-1 : 0;
+  const entries=cal.days[day];
+  section.dataset.tone=entries==null?'unknown':entries.length?'leave':'clear';
+  const label=Number(data.month.slice(5))+'/'+(day+1)+'（'+data.weekdays[day]+'）';
+  const heading=section.querySelector('.leave-line strong');
+  heading.textContent=label+(entries?.length?'請假 '+entries.length+' 人':'');
+  const people=section.querySelector('.leave-names');
+  people.replaceChildren();
+  if (!entries?.length) people.textContent=cal.state==='outside'?'僅同步本月與下月'
+    :entries==null?'請假資料尚未取得，請重新讀取或聯絡管理者。':'無請假登記';
+  for (const entry of entries||[]) people.append(scheduleEl('span',entry.name+' '+entry.period));
+}
+function staffLeaveDetail(data,i,panel) {
+  if (!data.calendarLeave) return;
+  staffLeaveSelect(data,i);
+  const value=data.calendarLeave.state==='outside'?'僅同步本月與下月':staffLeaveText(data.calendarLeave.days[i]);
+  for (const parent of [rosterGet('schedule-day-detail'),panel]) {
+    if (!parent) continue;
+    parent.querySelector('.leave-inline')?.remove();
+    const line=scheduleEl('span','當日請假　'+value);
+    line.className='leave-inline';
+    if (parent===panel) panel.querySelector('p').after(line);
+    else parent.append(line);
+  }
+}
+function staffLeavePaint(data) {
+  if (data.calendarLeave) currentStaffLeave=data.calendarLeave;
+  else if (currentStaffLeave?.month===data.month) data.calendarLeave=currentStaffLeave;
+  const cal=data.calendarLeave;
+  if (!cal || cal.month!==data.month) return;
+  const section=scheduleEl('section');section.className='staff-leave';section.id='staff-leave';
+  section.setAttribute('aria-label','每日請假名單');
+  const line=scheduleEl('div');line.className='leave-line';line.setAttribute('aria-live','polite');
+  const names=scheduleEl('div');names.className='leave-names';line.append(scheduleEl('strong'),names);
+  const foot=scheduleEl('div');foot.className='leave-foot';
+  if (cal.state!=='outside' && cal.updated) foot.append(scheduleEl('span','行事曆同步 '+cal.updated.slice(5).replace('-','/')+(cal.stale?' · 已超過兩小時，請再確認':'')));
+  if (cal.state==='partial') foot.append(scheduleEl('span','部分日期資料不全，請重新讀取。'));
+  if (cal.state!=='outside' && data.employees.length) foot.append(scheduleEl('span','原排班保留請假者，代班請向主管確認。'));
+  section.append(line,foot);
+  const summary=scheduleContent.querySelector('.schedule-summary');
+  summary.after(section);
+  const selector=rosterGet('roster-day');
+  const cells=scheduleContent.querySelectorAll('.calendar .day');
+  const headers=scheduleContent.querySelectorAll('thead tr:first-child th');
+  const details=scheduleEl('details');details.className='leave-month';
+  const index=scheduleEl('div');index.className='leave-index';
+  function select(i) {
+    details.open=false;
+    if (selector) {
+      selector.value=String(i+1);
+      selector.dispatchEvent(new Event('change'));
+    } else if (cells[i]) {
+      cells[i].click();
+    } else staffLeaveSelect(data,i);
+    section.scrollIntoView({block:'nearest'});
+  }
+  cal.days.forEach((entries,i)=>{
+    if (selector && entries?.length) selector.options[i+1].textContent+=' · 請假 '+entries.length+' 人';
+    if (!entries?.length) return;
+    const text=staffLeaveText(entries);
+    const button=rosterButton('',()=>select(i));
+    button.append(scheduleEl('strong',(i+1)+' 日（'+data.weekdays[i]+'）'),scheduleEl('span',text));
+    index.append(button);
+    if (cells[i]) {
+      const badge=scheduleEl('span','假 '+entries.length);
+      badge.className='leave-badge';cells[i].append(badge);
+      cells[i].title+=' · 請假 '+text;
+      cells[i].setAttribute('aria-label',cells[i].getAttribute('aria-label')+'，請假 '+text);
+    }
+    if (headers[i+1]) {
+      const cell=headers[i+1];
+      cell.classList.add('has-staff-leave');
+      cell.title=(i+1)+' 日請假 '+text;
+      cell.setAttribute('aria-label',cell.title+'，查看當日班表');
+      cell.tabIndex=0;cell.setAttribute('role','button');
+      cell.onclick=()=>{if(!scheduleDialog.classList.contains('is-batch'))select(i)};
+      cell.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();cell.click()}};
+    }
+  });
+  if (index.children.length) {
+    details.append(scheduleEl('summary','整月請假名單（'+index.children.length+' 天有登記）'),index);
+    section.append(details);
+  }
+  staffLeaveSelect(data,-1);
+}
+</script>
