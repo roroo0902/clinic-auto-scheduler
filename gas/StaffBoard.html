@@ -77,7 +77,8 @@ aside{padding:14px 14px 18px}
 .row+.row{border-top:1px solid var(--line)}
 .shiftName{min-width:103px;flex:0 0 103px}
 .shiftName strong{font-size:17px}
-.shiftName i{font:700 14px/26px system-ui;display:inline-block;text-align:center;background:#e0f1ec;color:#226558;border-radius:8px;margin-right:8px;width:26px}
+.shiftName strong::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#268073;margin:0 9px 2px 0}
+#shifts .row:nth-child(2) strong::before{background:#bc741b}#shifts .row:nth-child(3) strong::before{background:#7860b0}
 .row:nth-child(2) i{color:#7a5314;background:#faefcf}
 .row:nth-child(3) i{color:#504885;background:#edeafc}
 .shiftName small{font-size:14px;display:block;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:5px}
@@ -219,7 +220,7 @@ function drawDay() {
   if (!hasSchedule) $('shifts').append(el('p','本月班表尚未提供。','noMonth'));
   for (const shift of hasSchedule ? model.shifts : []) {
     const row=el('div',null,'row'), label=el('div',null,'shiftName');
-    label.append(el('i',shift.code),el('strong',({A:'早班',B:'午班',C:'晚班'})[shift.code]),el('small',shift.span));
+    label.append(el('strong',({A:'早班',B:'午班',C:'晚班'})[shift.code]),el('small',shift.span));
     const names=el('div',null,'members'), people=shift.days?.[index];
     if (!people?.length) names.append(el('span',people?'未排班':'本月尚無班表','noteText'));
     else for (const person of people) names.append(el('span',person));

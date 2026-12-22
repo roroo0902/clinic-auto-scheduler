@@ -160,7 +160,7 @@ function phoneShift(code){
   return code?[...code].map(c=>({A:'早',B:'午',C:'晚'})[c]||c).join(''):'未排班';
 }
 function phoneStatus(value){
-  return String(value||'').replace(/｜AUTO-[a-f0-9-]{36}$/i,'');
+  return String(value||'').replace(/｜(?:AUTO-|DRAFT-)?[a-f0-9-]{36}$/i,'').replace(/PDF\s*已核對/g,'原班表已核對');
 }
 function phoneHours(code,times){
   const shifts=[...code].map(c=>times[c]?.minutes);
@@ -346,7 +346,7 @@ function show(view,win=window){
     if(!code)parent.append(make('p','未排班'));
     for(const c of code){
       const shift=model.shiftTimes[c],line=make('div',null,'shift');
-      line.append(make('b',c+' '+(shift?.name||phoneShift(c))),make('span',shift?.span||'時間待確認'));
+      line.append(make('b',shift?.name||phoneShift(c)+'班'),make('span',shift?.span||'時間待確認'));
       if(shift?.rest)line.append(make('small','扣休 '+shift.rest+' 分鐘'));
       parent.append(line);
     }
@@ -406,7 +406,7 @@ function show(view,win=window){
     group.append(make('h2','當日班表'));
     for(const shift of model.shifts){
       const row=make('div',null,'times'),title=make('div',null,'between'),tags=make('div',null,'tags');
-      title.append(make('h3',shift.code+' '+phoneShift(shift.code)+'班'),make('small',shift.span));
+      title.append(make('h3',phoneShift(shift.code)+'班'),make('small',shift.span));
       if(!shift.days[i]?.length)tags.append(make('small','未排班'));
       else for(const name of shift.days[i])tags.append(make('span',name));
       row.append(title,tags);group.append(row);
